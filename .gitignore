@@ -1,0 +1,12 @@
+# zależności i build
+node_modules/
+dist/
+# sekrety i lokalna konfiguracja
+.env
+.env.*
+!.env.example
+*.secret
+# notatki prywatne autora (nie do publikacji)
+docs/private/
+# kopie dokumentacji Drime (licencja "Proprietary": nie redystrybuujemy; pobiera je scripts/fetch-snapshots)
+docs/research/snapshots/
