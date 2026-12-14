@@ -1,6 +1,6 @@
 # ADR-0010: publiczny projekt na GitHubie, bez stałych ścieżek
 
-Status: proponowana (2026-12-14).
+Status: proponowana (2026-12-14, poprawiona po recenzji krytyka 1).
 
 ## Kontekst
 Użytkownik chce na końcu udostępnić MCP publicznie na GitHubie. Wymaga to przenośności (Windows, macOS, Linux),
@@ -22,14 +22,19 @@ prostej instalacji, braku danych osobowych w repozytorium i historii, oraz posza
    `drime_find` po angielsku i polsku; README po angielsku + `README.pl.md`; dokumentacja projektowa w `docs/` po polsku.
 4. **Bez redystrybucji dokumentacji Drime**: `docs/research/snapshots/` w `.gitignore`; `scripts/fetch-snapshots.mjs`
    pobiera aktualne `openapi.yaml` i `llms-full.txt`; test kontraktowy używa ich, gdy są (w CI pobiera je pierwszy krok).
+   Rejestr zawiera fakty potrzebne do współpracy z API (metody, ścieżki, nazwy pól) i opisy pisane własnymi słowami,
+   bez kopiowania tekstu dokumentacji Drime. Czy `docs/` (research parafrazujący dokumentację) trafia do publicznego
+   repozytorium: decyzja użytkownika P8 przed wydaniem.
 5. **Prywatność**: `docs/private/` w `.gitignore`; `scripts/privacy-check.mjs` przeszukuje pliki śledzone przez git
-   pod kątem wzorców z nieśledzonej listy `docs/private/privacy-patterns.txt` oraz ogólnych (e-maile, długie tokeny,
-   ścieżki domowe); uruchamiany przed każdym commitem wydania i w CI. Tożsamość git w tym repo to zastępcza
+   **i całą historię** (`git log -p --all`) pod kątem wzorców ogólnych ze śledzonego `scripts/privacy-patterns.txt`
+   (e-maile, długie tokeny, ścieżki domowe) i, gdy istnieje, prywatnych z `docs/private/privacy-patterns.txt`;
+   uruchamiany przed każdym commitem wydania i w CI (tam tylko wzorce ogólne). Tożsamość git w tym repo to zastępcza
    `drime-mcp-dev`; przed publikacją użytkownik wybiera tożsamość GitHub (np. adres noreply) i decyduje, czy publikować
    historię, czy świeże repo z jednym commitem.
 6. **CI** (GitHub Actions): Windows, macOS, Ubuntu × Node 20, 22, 24: build, testy jednostkowe, kontraktowe, e2e;
    testy na żywo tylko ręcznie (workflow_dispatch z sekretem repozytorium, poza v1).
-7. **Wydanie**: `npm pack --dry-run` (lista plików bez docs/private, snapshotów i testów na żywo), SemVer, CHANGELOG.
+7. **Wydanie**: `package.json` z polem `files` (`dist`, `README*`, `LICENSE`, `CHANGELOG.md`); `npm pack --dry-run`
+   sprawdzany w CI (brak `test/`, `docs/`, `scripts/`), SemVer, CHANGELOG.
 
 ## Konsekwencje
 + Każdy może zainstalować jednym poleceniem i skonfigurować `setup`; brak śladów prywatnych danych autora.

@@ -18,3 +18,4 @@
 
 Pliki agentów (Haiku/Sonnet) są sprawdzane przez Opus przed użyciem w planie; uwagi recenzji trafiają do
 [11-recenzja-researchu.md](11-recenzja-researchu.md).
+| [14](14-recenzja-planu.md) | Recenzje planu przez niezależnych krytyków i decyzje | Opus + minimax-m3, gpt-6-luna | w toku |

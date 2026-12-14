@@ -1,6 +1,6 @@
 # ADR-0009: jednolity wynik, odczyt kontrolny po zapisie i dziennik
 
-Status: proponowana (2026-12-14).
+Status: proponowana (2026-12-14, poprawiona po recenzji krytyka 1).
 
 ## Kontekst
 Użytkownik chce, żeby model od razu dostawał informację, czy akcja wykonała się poprawnie. Samo „HTTP 200” nie wystarcza:
@@ -24,15 +24,19 @@ a niektóre zapisy zwracają 5xx, choć się wykonały (wynik nieznany). Wzorzec
    |---|---|
    | mkdir | folder istnieje, nazwa i rodzic zgodne |
    | upload | wpis istnieje, rozmiar = rozmiar źródła, rodzic i nazwa zgodne; `verify: full` → `verify-integrity` SHA-256 |
-   | download | rozmiar pliku lokalnego = `file_size`; zapis atomowy zakończony; SHA-256 zwracany |
+   | download pliku | rozmiar pliku lokalnego = `file_size`; zapis atomowy zakończony; SHA-256 zwracany |
+   | download folderu (ZIP) | plik niepusty, poprawny katalog centralny ZIP, liczba pozycji w wyniku |
+   | download `text` | liczba bajtów = `file_size` |
    | move / rename | `parent_id` = cel, `name` = nowa nazwa |
    | copy | nowe wpisy w celu, rozmiary zgodne |
-   | delete (kosz) | wpis w koszu (`deleted_at`); trwałe: `GET …/model` → 404 |
+   | delete (kosz) | `deleted_at` ustawione w `GET …/model` (pole jest w typach rclone, potwierdza sonda F2); inaczej obecność w listingu `deletedOnly=1`; trwałe: `GET …/model` → 404 |
    | restore | `deleted_at` puste, wpis w folderze |
    | link create/update/delete | `GET …/shareable-link` zwraca ustawienia albo 404 |
    | share/unshare | lista użytkowników wpisu zawiera / nie zawiera osoby z uprawnieniami |
    | prefs set | ponowny odczyt pliku = wartość |
-   `drime_run`: operacja może mieć w rejestrze deklaratywne `verify`; bez niego `verified: {"passed": null, "note": "brak odczytu kontrolnego; HTTP 200"}`.
+   `drime_run`: każda operacja `write`/`destructive` w rejestrze ma deklaratywne `verify` albo `verify.none` z powodem
+   (wymusza `check-contract`). Gdy odpowiedź zawiera wpis, domyślny odczyt to `GET /file-entries/{id}/model` i porównanie
+   zmienionych pól. Tylko przy `verify.none`: `verified: {"passed": null, "note": "<powód>"}`.
 3. **Niepewny wynik** (5xx/52x/timeout przy operacji nieidempotentnej): zamiast ślepego `uncertain` serwer wykonuje odczyt
    kontrolny i zwraca `done` (zapis jednak się wykonał) albo `failed`; `uncertain` tylko, gdy odczyt też się nie uda.
 4. **Operacje wsadowe** (wiele wpisów): wynik per element + `partial`, jeśli nie wszystkie przeszły.

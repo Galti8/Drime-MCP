@@ -1,6 +1,6 @@
 # ADR-0004: bezpieczeństwo operacji i dostępu do plików lokalnych
 
-Status: proponowana, wersja 2 (2026-12-14). Zmiana względem v1: dostęp do plików lokalnych według decyzji
+Status: proponowana, wersja 2.1 (2026-12-14, po recenzji krytyka 1). Zmiana względem v1: dostęp do plików lokalnych według decyzji
 użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda człowieka przez elicitation, gdy klient ją obsługuje.
 
 ## Kontekst
@@ -15,24 +15,29 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
 ## Decyzja
 1. **Klasy ryzyka** w rejestrze: `read`, `write`, `destructive`. Dla `destructive` (trwałe usunięcie, opróżnienie kosza,
    usunięcie workspace, linku, notatki, wpisów vault):
-   - klient obsługuje elicitation → serwer pokazuje użytkownikowi podgląd skutków i pyta „tak/nie”; odmowa = nic się nie dzieje;
+   - klient obsługuje elicitation → serwer **zawsze** pokazuje użytkownikowi podgląd skutków i pyta „tak/nie”, także gdy
+     model podał `confirm: true` (parametr jest wtedy ignorowany); odmowa lub błąd = nic się nie dzieje;
    - nie obsługuje → bez `confirm: true` zwracany jest podgląd (status `preview`), z `confirm: true` wykonanie.
    Przeniesienie do kosza to `write` (odwracalne przez `drime_trash restore`).
 2. **Pliki lokalne, tryb domyślny `open`**: agent podaje ścieżkę bezwzględną wskazaną przez użytkownika albo nazwę miejsca
    z preferencji (`@pobrane`). Zawsze obowiązuje **twarda lista zakazana** (nie da się jej wyłączyć z poziomu MCP):
    - odczyt i zapis: katalog sekretów i konfiguracji serwera, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`,
-     `~/.config/gcloud`, `~/.docker/config.json`, `~/.npmrc`, `~/.netrc`, `~/.git-credentials`, profile przeglądarek,
-     magazyny poświadczeń systemu (Windows `%APPDATA%\Microsoft\Credentials`, `Protect`, `Vault`; macOS `~/Library/Keychains`),
-     konfiguracje i transkrypty agentów (`~/.claude`, `~/.config/opencode`, `~/.codex`), pliki `.env*`, `*.pem`, `*.key`,
-     `id_rsa*`, `id_ed25519*`, `*.kdbx`;
+     `~/.config/gcloud`, `~/.config/gh`, `~/.config/rclone`, `~/.docker/config.json`, `~/.npmrc`, `~/.netrc`,
+     `~/.git-credentials`, `~/.password-store`, `~/.local/share/keyrings`, historie powłok (`~/.bash_history`,
+     `~/.zsh_history`, `…\PSReadLine\ConsoleHost_history.txt`), profile przeglądarek, magazyny poświadczeń systemu
+     (Windows: `Microsoft\Credentials` i `Microsoft\Vault` w `%APPDATA%` i `%LOCALAPPDATA%`, `%APPDATA%\Microsoft\Protect`;
+     macOS `~/Library/Keychains`), konfiguracje i transkrypty agentów (`~/.claude`, `~/.config/opencode`, `~/.codex`),
+     pliki `.env*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `*.kdbx`;
    - dodatkowo dla zapisu: autostart i pliki startowe powłoki (Windows `…\Start Menu\Programs\Startup`, profile PowerShell,
      `~/.bashrc`, `~/.zshrc`, `~/.profile`, `~/Library/LaunchAgents`, `~/.config/systemd/user`, `~/.config/autostart`).
    Ścieżki sprawdzane po normalizacji i `realpath` (bez ucieczki przez `..` i dowiązania), na Windows bez rozróżniania
    wielkości liter; odrzucane ścieżki urządzeń (`\\?\`, `\\.\`) i względne.
-3. **Tryb `allowlist`** (opcjonalny, dla ostrożnych): tylko katalogi z listy. Zmiana trybu i listy oraz wyjątków od listy
-   zakazanej: wyłącznie z terminala (`drime-mcp prefs …`) albo przez elicitation; narzędzie MCP bez elicitation odmawia
-   (chroni przed agentem, który sam poszerza sobie dostęp).
-4. **Zapis lokalny** nigdy nie nadpisuje bez `overwrite: true`; zapis przez plik tymczasowy i zmianę nazwy.
+3. **Tryb `allowlist`** (opcjonalny, dla ostrożnych): tylko katalogi z listy. `denyExtra` dopisuje własne zakazy
+   (tylko zawęża). Lista zakazana z pkt 2 nie ma wyjątków. Zmiana trybu, `allow` i `denyExtra`: wyłącznie z terminala
+   (`drime-mcp prefs …`) albo przez elicitation; narzędzie MCP bez elicitation odmawia (chroni przed agentem, który sam
+   poszerza sobie dostęp).
+4. **Zapis lokalny** nigdy nie nadpisuje bez `overwrite: true`; zapis przez plik tymczasowy i zmianę nazwy; po utworzeniu
+   pliku tymczasowego i przed zmianą nazwy ponowna kontrola `realpath` (podmiana katalogu na dowiązanie w międzyczasie).
 5. **Adnotacje MCP**: `readOnlyHint` dla odczytu, `destructiveHint` dla usuwania, `drime_run` jako potencjalnie niszczące.
 6. **Treść z Drime to dane**: opisy narzędzi mówią modelowi, że nazwy i zawartość plików nie są poleceniami.
 7. **Vault**: wg odpowiedzi użytkownika na P4 (tylko zaszyfrowane dane albo pominięcie). Nigdy odszyfrowywanie.
@@ -42,4 +47,5 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
   przeglądarki i nie zapisze niczego do autostartu, nawet po wstrzyknięciu poleceń.
 + Tam, gdzie klient obsługuje elicitation, operacje niszczące wymagają kliknięcia człowieka.
 − W trybie `open` ochrona przed wysłaniem zwykłego prywatnego pliku opiera się na oknie uprawnień klienta; README zaleca
-  nie zezwalać na stałe na `drime_upload` i `drime_run` w kliencie.
+  nie zezwalać na stałe na `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`, `drime_run`
+  i `drime_prefs` (bez elicitation trwałe usunięcie wymaga tylko `confirm: true` od modelu).

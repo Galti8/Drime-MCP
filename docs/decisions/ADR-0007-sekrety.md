@@ -1,6 +1,6 @@
 # ADR-0007: przechowywanie tokenu i ochrona przed innymi agentami
 
-Status: proponowana (2026-12-14).
+Status: proponowana (2026-12-14, poprawiona po recenzji krytyka 1).
 
 ## Kontekst
 - Użytkownik chce skryptu, który pozwala wpisać sekrety, i ochrony przed agentami z innych sesji (Claude Code, OpenCode
@@ -21,15 +21,19 @@ Status: proponowana (2026-12-14).
 ## Decyzja
 1. **Magazyn**: systemowy sejf przez `@napi-rs/keyring` (Windows Credential Manager, macOS Keychain, Linux Secret Service),
    wpis `service = "drime-mcp"`, `account = "<profil>"` (domyślnie `default`). Kolejność odczytu przy starcie:
-   sejf → `DRIME_API_TOKEN` (tylko dla CI i zaawansowanych; `drime_status` pokazuje ostrzeżenie) → brak (instrukcja).
-   Linux bez Secret Service: brak automatycznego zapisu w pliku; komunikat z instrukcją (świadoma decyzja zamiast cichego
-   pliku z hasłem).
+   sejf → plik `secret` → `DRIME_API_TOKEN` (tylko CI; `drime_status` ostrzega) → brak (instrukcja).
+   Linux bez Secret Service: `setup` podaje instrukcję instalacji keyringu (gnome-keyring, KWallet); dopiero jawne
+   `setup --store file` zapisuje token w pliku `secret` w katalogu konfiguracji (uprawnienia 0600, katalog na liście
+   zakazanej z ADR-0004, ostrzeżenie w `status`: każdy proces użytkownika może go odczytać). Ten sam backend
+   (`DRIME_MCP_SECRET_BACKEND=file`, `DRIME_MCP_HOME` tymczasowy) służy testom; osobnego backendu testowego nie ma.
 2. **Wpisywanie sekretów** tylko przez polecenie w terminalu: `drime-mcp setup` (z npm: `npx -y drime-mcp setup`;
    z repozytorium: `scripts/setup.cmd` do kliknięcia na Windows, `scripts/setup.sh` na macOS/Linux). Ukryte wpisywanie
    (bez echa), sprawdzenie tokenu przez `GET /users/me` (pokazuje nazwę konta i zamaskowany e-mail), zapis do sejfu.
+   Skrypty z repozytorium: `setup.cmd` i `setup.sh` (bez wariantu `.ps1`).
    Token **nigdy** jako argument wiersza poleceń (historia, lista procesów); automatyzacja tylko przez `--stdin`.
    Pozostałe polecenia: `drime-mcp status`, `drime-mcp logout` (usuwa z sejfu), `drime-mcp doctor`,
-   `drime-mcp config <klient>` (wypisuje gotową konfigurację klienta bez tokenu, z rzeczywistą ścieżką instalacji).
+   `drime-mcp config <klient>` (wypisuje gotową konfigurację klienta bez tokenu, z rzeczywistą ścieżką instalacji;
+   plików klientów nie edytuje).
 3. **Nigdy w czacie**: brak tokenu → narzędzia odpowiadają „uruchom `drime-mcp setup` w terminalu; nie wklejaj tokenu do czatu”.
    Serwer nie ma narzędzia przyjmującego token.
 4. **Czystość wyjść** (T2): redakcja pól `access_token`, `token`, `password`, `secret`, nagłówka `Authorization` w każdej
@@ -38,8 +42,8 @@ Status: proponowana (2026-12-14).
 6. **T4 (uczciwie)**: na Windows i Linux proces działający jako ten sam użytkownik może odczytać sejf przez API systemu;
    na macOS Keychain pyta użytkownika, gdy inna aplikacja chce odczytać wpis. Pełna izolacja wymaga osobnego konta systemu
    (poza zakresem). Środki łagodzące w README: osobny token tylko dla MCP, minimalne uprawnienia (Read Only / Restricted),
-   wymiana tokenu (`setup` nadpisuje, stary usunąć w panelu Drime), opcjonalne reguły odmowy dla innych agentów
-   (np. `permissions.deny` w Claude Code) proponowane przez `setup` dopiero po zgodzie użytkownika i z kopią zapasową pliku.
+   wymiana tokenu (`setup` nadpisuje, stary usunąć w panelu Drime), przykładowe reguły odmowy dla innych agentów
+   (np. `permissions.deny` w Claude Code) w README do samodzielnego wklejenia.
 7. Te same zasady dla innych sekretów, gdyby się pojawiły (np. hasła linków nie są zapisywane; vault: nigdy hasło).
 
 ## Konsekwencje

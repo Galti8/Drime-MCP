@@ -1,6 +1,6 @@
 # ADR-0003: polityka HTTP (ponawianie, limity, PUT/DELETE, paginacja)
 
-Status: proponowana (2026-12-07).
+Status: proponowana (2026-12-07, poprawiona 2026-12-14 po recenzji krytyka 1).
 
 ## Kontekst
 Fakty z [research/02](../research/02-drime-api-przeglad.md), [06](../research/06-rclone-backend.md) (zweryfikowane w kodzie rclone):
@@ -9,10 +9,13 @@ limit 2000 zapytań/min z nagłówkami `X-Ratelimit-Limit/Remaining`; Cloudflare
 chwilowa niespójność listingu po trwałym usunięciu (~1 s) i po przeniesieniu folderu (do 30 s).
 
 ## Decyzja
-1. **Jeden klient HTTP** (`src/http/client.ts`) dla wszystkich wywołań: `Authorization: Bearer`, `Accept: application/json`,
+1. **Jeden klient HTTP** (`src/http/client.ts`) dla wszystkich wywołań: `Authorization: Bearer`,
+   `Accept: application/json` (poza `response.kind: binary`: wtedy bez tego nagłówka, odpowiedź jako strumień),
    `User-Agent: drime-mcp/<wersja>`, limit czasu 30 s dla JSON (upload części: 5 min), przerwanie przez `AbortSignal` z MCP.
-2. **PUT i DELETE** wysyłane jako `POST` + nagłówek `X-HTTP-Method-Override` (wzorzec rclone). Operacja w rejestrze ma pole
-   `transport.override`; ustawienie per trasa po weryfikacji na żywo (domyślnie override dla wszystkich PUT/DELETE).
+2. **PUT i DELETE** wysyłane jako `POST` z nadpisaniem metody (wzorzec rclone). Operacja w rejestrze ma pole
+   `override: {method, via}`, gdzie `via` = `header` (`X-HTTP-Method-Override`) albo `query` (`?_method=`, np. usunięcie
+   workspace). Wartość początkowa dla wszystkich PUT/DELETE: `header`; sonda transportu na żywo (koniec fazy F2 planu)
+   potwierdza albo zmienia ją per trasa przed budową rejestru.
 3. **Ponawianie** zależy od idempotencji operacji (pole `idempotent` w rejestrze):
    | Sytuacja | Idempotentna (GET, POST tylko do odczytu, PUT części S3, rename, move) | Nieidempotentna (create folder, upload, duplicate, share) |
    |---|---|---|
@@ -30,4 +33,4 @@ chwilowa niespójność listingu po trwałym usunięciu (~1 s) i po przeniesieni
 
 ## Konsekwencje
 + Wzorce sprawdzone przez rclone w produkcji; brak duplikatów przy niepewnym wyniku zapisu.
-− Override PUT/DELETE i część zasad trzeba potwierdzić testem na żywo (faza F4 planu).
+− Override PUT/DELETE trzeba potwierdzić sondą na żywo (koniec F2), resztę zasad w F5.

@@ -27,3 +27,6 @@
   uzupełnione 0001, 0002, 0005. Plan 1.1 (17 narzędzi, fazy F0–F9).
 - Recenzja planu: krytyk 1 `minimaxai/minimax-m3`, krytyk 2 `gpt-6-luna` (comm-delegate, tylko odczyt);
   wyniki w research/14.
+- Krytyk 1 (`minimaxai/minimax-m3`): pierwsza próba przekroczyła 40 min bez raportu (za długa lista lektur),
+  druga z budżetem 20 wywołań: WARNING, 26 uwag (2 HIGH) i 10 propozycji cięć. 2 uwagi częściowo błędne
+  (`verify-integrity` jest w OpenAPI; `deleted_at` jest w typach rclone). Decyzje w research/14 → plan 1.2.
