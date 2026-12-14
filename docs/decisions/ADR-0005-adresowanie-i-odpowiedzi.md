@@ -12,8 +12,10 @@ Brak endpointu „ścieżka → id”: rclone listuje folder po folderze z cache
    z preferencji (`@faktury`, ADR-0008).
    `drime_run` przyjmuje parametry API (id/hash) bez tłumaczenia; `drime_describe` mówi, które pole to hash.
 2. **Rozwiązywanie ścieżki**: segment po segmencie, listowanie rodzica (`GET /drive/file-entries?folderId=…&perPage=200`,
-   dla segmentów pośrednich `type=folder`), dopasowanie dokładnej nazwy. Cache ścieżka→id w pamięci (60 s), czyszczony
-   po każdym zapisie dotyczącym tej ścieżki. Dwie pozycje o tej samej nazwie → błąd z listą kandydatów (id, typ, data),
+   dla segmentów pośrednich `type=folder`), dopasowanie dokładnej nazwy (z rozróżnianiem wielkości liter, po normalizacji
+   Unicode NFC obu stron). Cache ścieżka→id w pamięci (60 s), czyszczony
+   po każdym zapisie dotyczącym tej ścieżki; id z cache, które dostanie 404, wymusza jedno ponowne rozwiązanie
+   (zmiany z innej sesji). Dwie pozycje o tej samej nazwie → błąd z listą kandydatów (id, typ, data),
    agent wybiera `id`. Brak segmentu → błąd z najbliższym istniejącym folderem i podobnymi nazwami.
 3. **Odpowiedź zwięzła** (domyślnie): `id, hash, name, type, size, parentId, path (jeśli znana), updatedAt, workspaceId`
    (+ `mime`, `starred`, `shared` gdy są). Pełny wpis: `drime_run files.get` (po usunięciu sekretów).

@@ -52,5 +52,17 @@ druga, z listą 10 plików i budżetem 20 wywołań, skończyła w 5 min. Werdyk
 | `prefs edit`, `probe-live --sandbox` | przyjęte: usunięte |
 | Publikacja `docs/` | → decyzja P8 |
 
-## Krytyk 2: `gpt-6-luna`
-Czeka na zakończenie poprawek po krytyku 1.
+## Krytyk 2: `gpt-6-luna` (2026-12-14)
+
+Przebieg: 141 s, plan 1.2. Sprawdzenie poprawek: #1–17 i #19–26 naniesione poprawnie; #18 niepełna (PLAN §3.2 pomijał
+plik `secret` w kolejności szukania tokenu). Bez wiersza werdyktu w raporcie; najwyższa waga MEDIUM, czyli WARNING.
+
+| # | Waga | Uwaga (skrót) | Decyzja | Poprawka |
+|---|---|---|---|---|
+| 27 | MED | §3.2 pomija plik `secret` przy szukaniu tokenu | przyjęte; dodatkowo token czytany przy każdym wywołaniu (wymiana tokenu bez restartu) | PLAN §3.2 |
+| 28 | MED | Limiter nie koordynuje kilku procesów z tym samym tokenem | przyjęte jako udokumentowana decyzja: nagłówki `X-Ratelimit-*` i 429 z `Retry-After` są wspólne dla procesów; bez blokady między procesami | ADR-0003 pkt 4 |
+| 29 | MED | Dziennik ujawnia nazwy prywatnych plików | przyjęte: 30 dni przechowywania, `journal: false`, `history --clear`, katalog stanu na liście zakazanej | ADR-0009 pkt 5, ADR-0008, ADR-0004 |
+| 30 | MED | Równoczesny zapis i rotacja dziennika | przyjęte: linia w trybie append, rotacja pod blokadą `wx` | ADR-0009 pkt 5, test w F4 |
+| 31 | LOW | Brak normalizacji Unicode (NFC/NFD na macOS) | przyjęte: NFC obu stron; dodatkowo id z cache → 404 → ponowne rozwiązanie (zmiany z innej sesji) | PLAN §3.5, ADR-0005 pkt 2, test w F4 |
+
+Efekt: plan 1.3.

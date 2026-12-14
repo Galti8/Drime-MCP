@@ -1,6 +1,6 @@
 # ADR-0009: jednolity wynik, odczyt kontrolny po zapisie i dziennik
 
-Status: proponowana (2026-12-14, poprawiona po recenzji krytyka 1).
+Status: proponowana (2026-12-14, poprawiona po recenzjach krytyków 1 i 2).
 
 ## Kontekst
 Użytkownik chce, żeby model od razu dostawał informację, czy akcja wykonała się poprawnie. Samo „HTTP 200” nie wystarcza:
@@ -41,7 +41,11 @@ a niektóre zapisy zwracają 5xx, choć się wykonały (wynik nieznany). Wzorzec
    kontrolny i zwraca `done` (zapis jednak się wykonał) albo `failed`; `uncertain` tylko, gdy odczyt też się nie uda.
 4. **Operacje wsadowe** (wiele wpisów): wynik per element + `partial`, jeśli nie wszystkie przeszły.
 5. **Dziennik** zapisów (JSONL w katalogu stanu, rotacja 1 MB × 3): czas, narzędzie, akcja, cele (id/ścieżki), status,
-   `verified`, czas trwania; bez treści plików i sekretów. Narzędzie `drime_history {limit}` pokazuje ostatnie wpisy
+   `verified`, czas trwania; bez treści plików i sekretów. Kilka procesów naraz: każdy wpis to jedna linia (< 4 KB)
+   dopisywana w trybie append; rotacja tylko pod blokadą `history.lock` tworzoną wyłącznie (`wx`, blokada starsza niż
+   10 s usuwana). Prywatność: dziennik zawiera nazwy plików użytkownika, więc wpisy starsze niż 30 dni są usuwane,
+   preferencja `journal: false` wyłącza zapis, `drime-mcp history --clear` czyści, a katalog stanu jest na liście
+   zakazanej (ADR-0004). Narzędzie `drime_history {limit}` pokazuje ostatnie wpisy
    (np. „co agent zrobił wczoraj”), CLI `drime-mcp history`.
 
 ## Konsekwencje

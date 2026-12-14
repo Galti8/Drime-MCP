@@ -1,6 +1,6 @@
 # Plan implementacji: Drime MCP
 
-Wersja planu: **1.2** (2026-12-14, po recenzji krytyka 1). Autor: Opus (planowanie i recenzja). Stan prac: §10. Zmiany planu tylko w tym pliku,
+Wersja planu: **1.3** (2026-12-14, po recenzjach krytyków 1 i 2). Autor: Opus (planowanie i recenzja). Stan prac: §10. Zmiany planu tylko w tym pliku,
 każda zmiana stanu trafia do [DZIENNIK.md](../DZIENNIK.md).
 
 Podstawa: [research/](../research/README.md) (fakty ze źródłami), [decisions/](../decisions/README.md) (ADR 0001–0010),
@@ -18,6 +18,7 @@ Podstawa: [research/](../research/README.md) (fakty ze źródłami), [decisions/
 | Nowe fazy: F2 (sekrety, setup, preferencje), F9 (wydanie publiczne); dawne F2–F7 → F3–F8 | wynik powyższych | §4 |
 | Repozytorium git założone, dane osobiste usunięte z dokumentacji, kopie dokumentacji Drime poza gitem | P6 „tak”, publikacja | DZIENNIK |
 | 1.2: macierz pokrycia tras, sonda transportu na żywo w F2, elicitation ma pierwszeństwo przed `confirm`, weryfikacja każdej operacji zapisu, backend `file` zamiast `memory`, `replace` poza v1, cięcia (verbose, autoedycja konfiguracji, `prefs edit`, `--diff`, `setup.ps1`) | recenzja krytyka 1 | [research/14](../research/14-recenzja-planu.md) |
+| 1.3: plik `secret` w kolejności szukania tokenu, token czytany przy każdym wywołaniu, limit zapytań wspólny dla procesów przez nagłówki, dziennik bezpieczny dla wielu procesów (blokada rotacji, 30 dni, `journal: false`), normalizacja Unicode NFC i ponowne rozwiązanie ścieżki po 404 | recenzja krytyka 2 | [research/14](../research/14-recenzja-planu.md) |
 
 ---
 
@@ -118,7 +119,8 @@ drime-mcp/
 
 ### 3.2 Przepływ jednego wywołania (narzędzia główne i `drime_run`)
 ```
- 1. Token          sejf → env → brak: status failed, kod AUTH_MISSING, „uruchom `drime-mcp setup` w terminalu, nie wklejaj tokenu do czatu”
+ 1. Token          sejf → plik `secret` (opt-in) → env → brak: status failed, kod AUTH_MISSING, „uruchom `drime-mcp setup`
+                   w terminalu, nie wklejaj tokenu do czatu”; odczyt przy każdym wywołaniu (wymiana tokenu działa bez restartu)
  2. Operacja       id z rejestru; nieznane → 3 najbliższe id
  3. Preferencje    odczyt prefs.json; wartości domyślne (workspaceId, onConflict, downloadDir, uploadFolder, verify);
                    rozwinięcie @miejsc; w wyniku informacja, skąd pochodzi wartość domyślna
@@ -213,14 +215,17 @@ resolve(path, workspaceId):
     cache[key] = candidates[0]; parent = candidates[0]
   return parent
 ```
-Dopasowanie nazwy dokładne, z rozróżnianiem wielkości liter. Każdy zapis unieważnia klucze z prefiksem ścieżki źródła i celu.
+Dopasowanie nazwy dokładne, z rozróżnianiem wielkości liter, po normalizacji Unicode NFC obu stron (macOS podaje nazwy
+w NFD); kilka trafień po normalizacji → AMBIGUOUS. Każdy zapis unieważnia klucze z prefiksem ścieżki źródła i celu.
+Cache działa w jednym procesie: id z cache, które dostanie 404 (zmiana z innej sesji), unieważnia wpis i ścieżka jest
+rozwiązywana ponownie, raz.
 
 ### 3.6 Konfiguracja i preferencje
 | Źródło | Zawartość | Kto zmienia |
 |---|---|---|
 | Sejf systemu (`drime-mcp`/`default`) | token | tylko `drime-mcp setup` / `logout` |
 | Plik `secret` (0600, katalog konfiguracji) | token, tylko po jawnym `setup --store file` (Linux bez keyringu) | `setup` / `logout`; `status` ostrzega |
-| `prefs.json` (katalog konfiguracji, ADR-0010) | `downloadDir`, `uploadFolder`, `workspaceId`, `onConflict`, `verify`, `places`, `localAccess` | `drime_prefs` (bez `localAccess`), CLI `drime-mcp prefs get\|set\|unset`, `setup` |
+| `prefs.json` (katalog konfiguracji, ADR-0010) | `downloadDir`, `uploadFolder`, `workspaceId`, `onConflict`, `verify`, `journal`, `places`, `localAccess` | `drime_prefs` (bez `localAccess`), CLI `drime-mcp prefs get\|set\|unset`, `setup` |
 | Dziennik `history.jsonl` (katalog stanu) | zapisy wykonane przez serwer | serwer |
 | `DRIME_API_TOKEN` | token (fallback CI) | środowisko; `drime_status` ostrzega |
 | `DRIME_MCP_HOME` | inny katalog konfiguracji i stanu | testy, instalacje przenośne |
@@ -383,7 +388,9 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
   klient z elicitation + `confirm: true` → mimo to pytanie, odmowa → `skipped` i zero zapytań zapisu; klient bez elicitation:
   podgląd / wykonanie przez kosz; `drime_list all` > 2000 → `truncated` + liczba wszystkich; download binarny bez
   `Accept: application/json` i bez kształtowania; download text > maxBytes → błąd; ZIP sprawdzony; anulowanie uploadu
-  → abort + wpis w dzienniku; dziennik: wpis po każdym zapisie, rotacja, brak sekretów.
+  → abort + wpis w dzienniku; dziennik: wpis po każdym zapisie, rotacja, brak sekretów, dwa procesy piszące naraz przy
+  granicy rotacji nie gubią wpisów, `journal: false` wyłącza zapis; ścieżka z nazwą NFD rozwiązuje wpis zapisany w NFC;
+  id z cache → 404 → ponowne rozwiązanie.
 - **Wykonawca:** upload/download/move/verify: Sonnet albo `builder`; path, link, trash, status, history: Haiku (osobne worktree);
   scalanie i diff: Opus.
 
@@ -500,7 +507,7 @@ ale pole `override` w rejestrze ustala dopiero sonda transportu z końca F2. Son
 | Recenzent | Model | Stan |
 |---|---|---|
 | Krytyk 1 | `minimaxai/minimax-m3` (comm-delegate, rola reviewer, tylko odczyt) | zrobione 2026-12-14: WARNING, 26 uwag i 10 cięć; decyzje w research/14 → plan 1.2 |
-| Krytyk 2 | `gpt-6-luna` (comm-delegate, plan 1.2) | zlecone 2026-12-14 |
+| Krytyk 2 | `gpt-6-luna` (comm-delegate, plan 1.2) | zrobione 2026-12-14: poprawki krytyka 1 naniesione (1 niepełna), 5 nowych uwag (4 MEDIUM) → plan 1.3 |
 Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.md).
 
 ## 10. Stan prac
@@ -509,6 +516,7 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | Research i dokumentacja | zakończone, zrecenzowane (research/11) | 2026-12-07 |
 | Plan 1.0 | zastąpiony przez 1.1 | 2026-12-07 |
 | Plan 1.1 | zrecenzowany (krytyk 1) | 2026-12-14 |
-| Plan 1.2 | w recenzji (krytyk 2); czeka na P3, P4, P5 | 2026-12-14 |
+| Plan 1.2 | zrecenzowany (krytyk 2) | 2026-12-14 |
+| Plan 1.3 | gotowy; czeka na odpowiedzi P3, P4, P5 i akceptację ADR | 2026-12-14 |
 | Git, czyszczenie danych osobowych | zrobione | 2026-12-14 |
 | F0–F9 | nie rozpoczęte | — |

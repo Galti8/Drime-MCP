@@ -24,6 +24,9 @@ chwilowa niespójność listingu po trwałym usunięciu (~1 s) i po przeniesieni
    | 400, 401, 403, 404, 422 | nie ponawiaj | nie ponawiaj |
    Backoff wykładniczy 0,5 s → 20 s z jitterem, maks. 5 prób, `Retry-After` ma pierwszeństwo.
 4. **Limiter**: kubełek 1500 zapytań/min (zapas do 2000) + odczyt `X-Ratelimit-Remaining`; poniżej 100 spowalnia.
+   Kubełek działa w jednym procesie; kilka sesji naraz dzieli limit konta, a koordynację zapewniają nagłówki
+   `X-Ratelimit-*` (stan po stronie Drime, wspólny dla procesów) i ponawianie 429 z `Retry-After`. Bez wspólnej blokady
+   między procesami (świadoma decyzja: prostota; agent rzadko zbliża się do 2000/min).
 5. **Paginacja**: `perPage` maks. 200; koniec przy `current_page == last_page`; jeśli `current_page` ≠ żądana strona, przerwij
    i zwróć wynik częściowy z ostrzeżeniem „folder ma ponad 20 000 wpisów”. Obsługa obu kształtów: płaskiego (`data`, `current_page`)
    i opakowanego (`pagination: {...}`).

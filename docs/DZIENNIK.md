@@ -30,3 +30,7 @@
 - Krytyk 1 (`minimaxai/minimax-m3`): pierwsza próba przekroczyła 40 min bez raportu (za długa lista lektur),
   druga z budżetem 20 wywołań: WARNING, 26 uwag (2 HIGH) i 10 propozycji cięć. 2 uwagi częściowo błędne
   (`verify-integrity` jest w OpenAPI; `deleted_at` jest w typach rclone). Decyzje w research/14 → plan 1.2.
+- Krytyk 2 (`gpt-6-luna`): poprawki krytyka 1 naniesione (jedna niepełna), 5 nowych uwag (4 MEDIUM, 1 LOW),
+  wszystkie przyjęte → plan 1.3 (research/14 #27–31).
+- **Następny krok:** odpowiedzi użytkownika na P3 (folder testowy), P4 (Vault), P5 (funkcje nieopisane),
+  akceptacja ADR 0001–0010, potem F0.

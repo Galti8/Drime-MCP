@@ -13,9 +13,9 @@
 | [09-frontend-endpointy.md](09-frontend-endpointy.md) | Trasy z publicznego JS aplikacji webowej | Haiku | gotowe, zrecenzowane |
 | [10-wzorzec-magicscript.md](10-wzorzec-magicscript.md) | Wzorzec find/how/run z MagicScript | Opus | gotowe |
 | [11-recenzja-researchu.md](11-recenzja-researchu.md) | Weryfikacja plików agentów, rozstrzygnięcia sprzeczności | Opus | gotowe |
-| 12-weryfikacja-na-zywo.md | Wyniki testów tras na koncie (faza F4/F5 planu) | — | po F4 |
+| 12-weryfikacja-na-zywo.md | Wyniki sond na żywo i macierz pokrycia tras (F2, F5, F6 planu) | — | od F2 |
 | [snapshots/](snapshots/) | Kopie OpenAPI, dokumentacji i listy tras frontendu z 2026-12-07 | Opus | gotowe |
 
 Pliki agentów (Haiku/Sonnet) są sprawdzane przez Opus przed użyciem w planie; uwagi recenzji trafiają do
 [11-recenzja-researchu.md](11-recenzja-researchu.md).
-| [14](14-recenzja-planu.md) | Recenzje planu przez niezależnych krytyków i decyzje | Opus + minimax-m3, gpt-6-luna | w toku |
+| [14](14-recenzja-planu.md) | Recenzje planu przez niezależnych krytyków i decyzje | Opus + minimax-m3, gpt-6-luna | gotowe |

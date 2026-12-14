@@ -21,7 +21,7 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
    Przeniesienie do kosza to `write` (odwracalne przez `drime_trash restore`).
 2. **Pliki lokalne, tryb domyślny `open`**: agent podaje ścieżkę bezwzględną wskazaną przez użytkownika albo nazwę miejsca
    z preferencji (`@pobrane`). Zawsze obowiązuje **twarda lista zakazana** (nie da się jej wyłączyć z poziomu MCP):
-   - odczyt i zapis: katalog sekretów i konfiguracji serwera, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`,
+   - odczyt i zapis: katalogi konfiguracji, sekretów i stanu (dziennik) serwera, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`,
      `~/.config/gcloud`, `~/.config/gh`, `~/.config/rclone`, `~/.docker/config.json`, `~/.npmrc`, `~/.netrc`,
      `~/.git-credentials`, `~/.password-store`, `~/.local/share/keyrings`, historie powłok (`~/.bash_history`,
      `~/.zsh_history`, `…\PSReadLine\ConsoleHost_history.txt`), profile przeglądarek, magazyny poświadczeń systemu

@@ -18,6 +18,7 @@ katalogi wskazuje użytkownik w rozmowie. Projekt będzie publiczny, więc żadn
    | `workspaceId` | `0` | domyślna przestrzeń |
    | `onConflict` | `rename` | domyślna reakcja na kolizję nazw (upload, copy); fabrycznie `fail` |
    | `verify` | `basic` \| `full` | poziom sprawdzania po zapisie (ADR-0009); `full` = SHA-256 dla uploadów |
+   | `journal` | `true` | dziennik zapisów (ADR-0009 pkt 5); `false` wyłącza |
    | `places` | `{"faktury": "drime:/Firma/Faktury", "pobrane": "local:D:\\Pobrane"}` | nazwane miejsca używane jako `@faktury` |
    | `localAccess` | `{"mode": "open", "allow": [], "denyExtra": []}` | ADR-0004 pkt 2–3; `denyExtra` tylko zawęża (lista zakazana bez wyjątków); zmiana tylko z terminala lub przez elicitation |
 3. **Narzędzie** `drime_prefs` (`get` / `set` / `unset`): model ustawia preferencję, gdy użytkownik o to prosi
