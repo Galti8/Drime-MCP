@@ -52,14 +52,14 @@ zwrotną (każdy zapis sprawdzony odczytem).
 |---|---|---|---|
 | P1 | Katalogi lokalne | „Użytkownik będzie mówił i wybierał na bieżąco” | tryb `open` + lista zakazana + preferencje `downloadDir`/`places` (ADR-0004 v2, 0008) |
 | P2 | Token do testów | „Tak, już go mam” | użytkownik wpisze go sam przez `drime-mcp setup` (F2); **nie wklejać do czatu** |
-| P3 | Folder testowy `/_drime-mcp-test` | „Nie widzę go” | wyjaśnienie: jeszcze nie istnieje; test na żywo sam go utworzy i usunie po sobie (F5). **Czeka na „OK”** |
-| P4 | Vault | „Co?” | pytanie ponowione prostym językiem (§2.1). **Czeka** |
-| P5 | Trasy niepotwierdzone | „Co?” | pytanie ponowione prostym językiem (§2.1). **Czeka**; do odpowiedzi obowiązuje ADR-0006 |
+| P3 | Folder testowy `/_drime-mcp-test` | „Nie widzę go” → po wyjaśnieniu „Tak” (2026-12-14) | sonda F2 i test F5 same go tworzą i usuwają; każde uruchomienie na żywo nadal za zgodą |
+| P4 | Vault | „Co?” → po wyjaśnieniu: pominąć w v1 (2026-12-14) | 9 operacji `/vault…` wykluczonych z powodem (F3), poza zakresem v1 (§7) |
+| P5 | Trasy niepotwierdzone | „Co?” → po wyjaśnieniu: dodawać dopiero po teście na koncie (2026-12-14) | ADR-0006 przyjęta; bez trybu „eksperymentalne” |
 | P6 | `git init` | „Tak” | zrobione 2026-12-14 (zastępcza tożsamość `drime-mcp-dev`, ADR-0010 pkt 5) |
 | P7 | Tożsamość i historia przy publikacji | nowe | decyzja dopiero w F9 |
 | P8 | Czy publikować `docs/` (research parafrazuje dokumentację Drime z licencją „Proprietary”) | nowe | decyzja w F9; opisy w rejestrze pisane własnymi słowami od F3 |
 
-### 2.1 Pytania P4 i P5 prostym językiem
+### 2.1 Pytania P4 i P5 prostym językiem (zadane 2026-12-14, odpowiedzi w tabeli wyżej)
 - **P4 (Vault).** Drime ma „Sejf” (Vault): osobne miejsce, gdzie pliki są szyfrowane Twoim hasłem już na Twoim komputerze.
   Przez API widać tylko zaszyfrowane dane, bez hasła nieczytelne. Pytanie: czy MCP ma umieć listować, przenosić i usuwać
   pliki w Sejfie oraz pobierać je w postaci zaszyfrowanej, czy pomijamy Sejf całkowicie? Propozycja: pominąć w v1,
@@ -366,7 +366,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
   idempotencja, `override`, `verify`, poprawki z [research/07](../research/07-docs-vs-openapi.md) (tabela rozstrzygnięć),
   [06](../research/06-rclone-backend.md) i [11](../research/11-recenzja-researchu.md) (override dla PUT; `folderId` jako id;
   osobne schematy linku dla POST snake_case i PUT camelCase; wymagalność pól wg stron dokumentacji); wykluczenia z powodem
-  (`DELETE /file-entries`, `GET /vault/entries`, `POST /vault/{entryId}`, `GET /track/infos/{id}`; Vault wg P4);
+  (`DELETE /file-entries`, `GET /vault/entries`, `POST /vault/{entryId}`, `GET /track/infos/{id}`; 9 operacji Vault `/vault…`: P4);
   4) `traps.ts`; 5) `drime_find`, `drime_describe`, `drime_run` (przepływ §3.2, koperta, podgląd/elicitation);
   6) szkic macierzy pokrycia (§1 pkt 2) z prefiksów research/02 §3. Opisy operacji pisane własnymi słowami
   (bez kopiowania tekstu dokumentacji Drime, P8); każda operacja `write`/`destructive` ma `verify` albo `verify.none` z powodem.
@@ -408,7 +408,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
        pusty plik, duplikat nazwy pliku i folderu;
      - pobieranie: `GET /file-entries/{id}`, `/file-entries/download/{hash}` (ZIP), `Range`;
      - udostępnianie: link POST snake_case vs PUT camelCase (SL-1), `password: null` (SL-3), unshare `userId: "me"` (SH-4);
-     - śledzenie `/track/infos/{entryId}` (TR-1); Vault wg P4;
+     - śledzenie `/track/infos/{entryId}` (TR-1);
      - limity: nagłówki `X-Ratelimit-*`, `Retry-After` (bez celowego przekraczania);
      - `/users/me`: czy zwraca `access_token` (US-1; i tak usuwany);
      - czasy spójności po zapisie (czy wartości z §3.8 wystarczają).
@@ -489,7 +489,8 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 | SDK v2 zmienia API w 2.x | niskie | przypięta wersja minor, test e2e |
 
 ## 7. Poza zakresem v1
-Odszyfrowywanie Vault; synchronizacja folderów (rclone); wznawianie uploadu między sesjami (ręcznie przez `drime_run`);
+Vault w całości (P4: operacje `/vault…` wykluczone z powodem; do dodania, jeśli użytkownik zacznie z niego korzystać,
+nigdy z odszyfrowywaniem); synchronizacja folderów (rclone); wznawianie uploadu między sesjami (ręcznie przez `drime_run`);
 `onConflict: replace` (wraca w v1.1, gdy sonda F2 pokaże, jak Drime traktuje duplikat nazwy); edycja plików konfiguracji klientów
 przez `setup`;
 OAuth i webhooki; transport HTTP; trasy zarządzania kontem; profile wielu kont (struktura sejfu `account = <profil>` to umożliwia
@@ -517,6 +518,6 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | Plan 1.0 | zastąpiony przez 1.1 | 2026-12-07 |
 | Plan 1.1 | zrecenzowany (krytyk 1) | 2026-12-14 |
 | Plan 1.2 | zrecenzowany (krytyk 2) | 2026-12-14 |
-| Plan 1.3 | gotowy; czeka na odpowiedzi P3, P4, P5 i akceptację ADR | 2026-12-14 |
+| Plan 1.3 | gotowy; P3, P4, P5 rozstrzygnięte; ADR 0006 przyjęta, pozostałe proponowane | 2026-12-14 |
 | Git, czyszczenie danych osobowych | zrobione | 2026-12-14 |
 | F0–F9 | nie rozpoczęte | — |

@@ -32,5 +32,6 @@
   (`verify-integrity` jest w OpenAPI; `deleted_at` jest w typach rclone). Decyzje w research/14 → plan 1.2.
 - Krytyk 2 (`gpt-6-luna`): poprawki krytyka 1 naniesione (jedna niepełna), 5 nowych uwag (4 MEDIUM, 1 LOW),
   wszystkie przyjęte → plan 1.3 (research/14 #27–31).
-- **Następny krok:** odpowiedzi użytkownika na P3 (folder testowy), P4 (Vault), P5 (funkcje nieopisane),
-  akceptacja ADR 0001–0010, potem F0.
+- Odpowiedzi użytkownika po wyjaśnieniu: P3 tak (folder testowy tworzony i usuwany przez sondy), P4 Vault pominięty
+  w v1, P5 trasy spoza OpenAPI dopiero po teście na koncie (ADR-0006 przyjęta).
+- **Następny krok:** F0 (szkielet, próba SDK v2, pomiar klientów).

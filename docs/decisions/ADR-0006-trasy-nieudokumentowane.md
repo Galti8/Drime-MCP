@@ -1,6 +1,6 @@
 # ADR-0006: trasy spoza OpenAPI tylko po weryfikacji na żywo
 
-Status: proponowana (2026-12-07).
+Status: **przyjęta** (2026-12-14: odpowiedź użytkownika na P5 „dodawać dopiero po teście na koncie”).
 
 ## Kontekst
 Tokeny sięgają tras, których specyfikacja nie opisuje [research/02 §3]. Opisy tych tras pochodzą z kodu osób trzecich

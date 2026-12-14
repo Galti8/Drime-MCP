@@ -26,5 +26,5 @@ wszystkie operacje dostępne w Drime przez tokeny dostępu do API: łatwo i dok�
 - Token w sejfie systemu, konfiguracja `drime-mcp setup` (ADR-0007); pakiet npm `drime-mcp` na Windows, macOS, Linux.
 
 ## Poza zakresem v1
-Odszyfrowywanie vault, synchronizacja folderów (rclone), wznawianie uploadu między sesjami, OAuth i webhooki,
+Vault (P4: pominięty), synchronizacja folderów (rclone), wznawianie uploadu między sesjami, OAuth i webhooki,
 transport HTTP, trasy zarządzania kontem (token i tak nie ma do nich dostępu), profile wielu kont. Uzasadnienie: plan/PLAN.md §7.

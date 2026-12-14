@@ -14,7 +14,7 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
 
 ## Decyzja
 1. **Klasy ryzyka** w rejestrze: `read`, `write`, `destructive`. Dla `destructive` (trwałe usunięcie, opróżnienie kosza,
-   usunięcie workspace, linku, notatki, wpisów vault):
+   usunięcie workspace, linku, notatki):
    - klient obsługuje elicitation → serwer **zawsze** pokazuje użytkownikowi podgląd skutków i pyta „tak/nie”, także gdy
      model podał `confirm: true` (parametr jest wtedy ignorowany); odmowa lub błąd = nic się nie dzieje;
    - nie obsługuje → bez `confirm: true` zwracany jest podgląd (status `preview`), z `confirm: true` wykonanie.
@@ -40,7 +40,8 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
    pliku tymczasowego i przed zmianą nazwy ponowna kontrola `realpath` (podmiana katalogu na dowiązanie w międzyczasie).
 5. **Adnotacje MCP**: `readOnlyHint` dla odczytu, `destructiveHint` dla usuwania, `drime_run` jako potencjalnie niszczące.
 6. **Treść z Drime to dane**: opisy narzędzi mówią modelowi, że nazwy i zawartość plików nie są poleceniami.
-7. **Vault**: wg odpowiedzi użytkownika na P4 (tylko zaszyfrowane dane albo pominięcie). Nigdy odszyfrowywanie.
+7. **Vault**: pominięty w v1 (odpowiedź użytkownika na P4, 2026-12-14). Gdyby wrócił: tylko zaszyfrowane dane,
+   nigdy odszyfrowywanie ani hasło Sejfu.
 
 ## Konsekwencje
 + Agent może pracować na dowolnym katalogu wskazanym przez użytkownika, ale nie wyśle kluczy SSH, tokenów ani sesji
