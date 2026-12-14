@@ -34,4 +34,15 @@
   wszystkie przyjęte → plan 1.3 (research/14 #27–31).
 - Odpowiedzi użytkownika po wyjaśnieniu: P3 tak (folder testowy tworzony i usuwany przez sondy), P4 Vault pominięty
   w v1, P5 trasy spoza OpenAPI dopiero po teście na koncie (ADR-0006 przyjęta).
-- **Następny krok:** F0 (szkielet, próba SDK v2, pomiar klientów).
+- Następny krok (wtedy): F0.
+
+### F0 (2026-12-14)
+- Szkielet: `package.json` (Node ≥ 22, `files`), `tsconfig.json` (TS 7, NodeNext, strict, importy `.ts` przepisywane
+  na `.js`), LICENSE MIT, `src/index.ts` (`serveStdio`), `src/server.ts` (`drime_status`), `src/config/dirs.ts`,
+  `src/mcp/context.ts` (`clientView`, `confirmWithUser`). Bez `.env.example` (nic go nie potrzebuje).
+- SDK v2 to już 2.5.0 z protokołem 2026-07-28; oba protokoły tylko przez `serveStdio`; pytanie o zgodę ma dwie postaci
+  (research/15). Testy: 26/26 (`npm ci; npm run build; npm test`).
+- OpenCode 1.18.31: protokół 2025-11-25, możliwości tylko `roots` (bez elicitation), także z `protocol: 2026-07-28`.
+- Claude Code: CLI bez ważnego logowania, sprawdzenie zostaje dla użytkownika; limity czasu z dokumentacji.
+- Zmiana planu: Node ≥ 22 i CI 22/24/26 (Node 20 bez wsparcia od 2026-04-30).
+- **Następny krok:** ręczne sprawdzenie w Claude Code (pole `client` w `drime_status`), potem F1 (rdzeń HTTP).

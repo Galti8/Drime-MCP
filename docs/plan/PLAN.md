@@ -41,7 +41,7 @@ zwrotną (każdy zapis sprawdzony odczytem).
 5. Preferencje działają między sesjami i klientami (test e2e: zapis w jednym procesie, odczyt w drugim).
 6. Serwer działa w trzech klientach (lista kontrolna F7).
 7. Ewaluacja agentów (F8): ≥ 9/10 zadań poprawnie na Haiku i na modelu OpenCode użytkownika.
-8. Gotowość do publikacji (F9): CI zielone na Windows/macOS/Ubuntu × Node 20/22/24, `privacy-check` czysty,
+8. Gotowość do publikacji (F9): CI zielone na Windows/macOS/Ubuntu × Node 22/24/26, `privacy-check` czysty,
    `npm pack --dry-run` bez plików prywatnych i snapshotów Drime.
 
 ---
@@ -75,14 +75,14 @@ zwrotną (każdy zapis sprawdzony odczytem).
 ### 3.1 Struktura plików (tworzone, gdy faza ich potrzebuje)
 ```
 drime-mcp/
-  package.json (name drime-mcp, bin drime-mcp, engines node >=20, files: dist, README*, LICENSE, CHANGELOG.md),
+  package.json (name drime-mcp, bin drime-mcp, engines node >=22, files: dist, README*, LICENSE, CHANGELOG.md),
   package-lock.json, tsconfig.json
   .gitignore, .gitattributes, .env.example (bez wartości), LICENSE (MIT), README.md (EN), README.pl.md, CHANGELOG.md
   src/
     index.ts              wejście: bez argumentów → serwer stdio; z podpoleceniem → cli.ts
     cli.ts                setup | status | logout | prefs | history | doctor | config <klient>   (ADR-0007, 0008)
-    server.ts             tworzenie McpServer, instrukcje serwera, rejestracja narzędzi; odczyt `elicitation` z możliwości
-                          klienta (log na stderr; do research/05 przepisuje je ręcznie deweloper)
+    server.ts             tworzenie McpServer, instrukcje serwera, rejestracja narzędzi
+    mcp/context.ts        clientView (protokół, klient, elicitation) i confirmWithUser dla obu protokołów (research/15)
     config/dirs.ts        katalogi konfiguracji i stanu per system, DRIME_MCP_HOME (ADR-0010 pkt 2)
     config/secrets.ts     sejf: @napi-rs/keyring | file (opt-in: Linux bez keyringu, testy) | env (CI)   (ADR-0007)
     config/prefs.ts       prefs.json: schemat, odczyt, zapis atomowy, miejsca @nazwa   (ADR-0008)
@@ -235,7 +235,9 @@ rozwiązywana ponownie, raz.
 ### 3.7 Zgoda na operacje niszczące
 1. Podgląd skutków: dla każdego wpisu nazwa, typ, rozmiar, ścieżka; foldery: liczba elementów (`GET /folders/{id}/count`);
    `emptyTrash`: liczba i rozmiar wpisów w koszu; workspace: nazwa, członkowie, statystyki.
-2. Klient z elicitation (`clientCapabilities.elicitation` przy inicjalizacji): serwer **zawsze** wysyła pytanie z podglądem,
+2. Klient z elicitation (`confirmWithUser`: możliwości z `initialize` albo z koperty żądania 2026-07-28; w 2026-07-28
+   handler zwraca `inputRequired` i działa drugi raz z odpowiedzią, więc wykonanie tylko w drugim przebiegu, a podgląd
+   liczony od nowa): serwer **zawsze** wysyła pytanie z podglądem,
    także gdy model podał `confirm: true` (parametr jest wtedy ignorowany); „tak” → wykonanie; „nie”/anulowanie/błąd
    elicitation → `status: skipped`, żadne zapytanie zapisu nie wychodzi. Bez elicitation: bez `confirm: true` →
    `status: preview` z podglądem i `next: "call again with confirm: true after the user agrees"`.
@@ -307,7 +309,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 (`.cc-delegate/STYLE.md`).
 
 ### F0. Szkielet (≈ 0,5 dnia)
-- **Kroki:** `package.json` (name `drime-mcp`, bin, type module, engines ≥ 20, skrypty `build`, `test`, `check:contract`,
+- **Kroki:** `package.json` (name `drime-mcp`, bin, type module, engines ≥ 22, skrypty `build`, `test`, `check:contract`,
   `privacy`), `tsconfig.json` (strict, NodeNext), LICENSE MIT, `.env.example`; `src/index.ts` + `server.ts` z narzędziem
   `drime_status` w wersji bez API (wersja serwera, katalogi, możliwości klienta); `config/dirs.ts`.
   **Próba SDK v2** (test e2e z klientem SDK): `outputSchema` + `structuredContent` obok `content`, elicitation
@@ -322,6 +324,8 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
   ręcznie: serwer widoczny w Claude Code i OpenCode (format płaski z `timeout: 600000`).
 - **Wykonawca:** Opus (mało kodu, decyzje SDK).
 - **Ryzyko:** SDK v2 niezgodny z klientem → plan B z ADR-0001.
+- **Wynik (2026-12-14):** zrobione, [research/15](../research/15-proba-f0.md). Akceptacja automatyczna zielona (26 testów);
+  OpenCode sprawdzony (protokół 2025-11-25, bez elicitation); Claude Code i Claude Desktop do sprawdzenia ręcznie.
 
 ### F1. Rdzeń HTTP (≈ 1 dzień)
 - **Pliki:** `src/http/*`, `src/format/shape.ts`, `test/helpers/mock-drime.ts`, `test/unit/http.*.test.ts`.
@@ -451,7 +455,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 - **Wykonawca:** Opus (ocena), Haiku (uruchamianie zadań).
 
 ### F9. Wydanie publiczne (≈ 0,5 dnia + decyzje użytkownika) — NOWE
-- `.github/workflows/ci.yml`: Windows, macOS, Ubuntu × Node 20/22/24 (build, unit, contract z pobranymi snapshotami, e2e,
+- `.github/workflows/ci.yml`: Windows, macOS, Ubuntu × Node 22/24/26 (build, unit, contract z pobranymi snapshotami, e2e,
   privacy-check); CHANGELOG, SemVer 0.1.0.
 - `npm run privacy` czysty (pliki i `git log -p --all`); `npm pack --dry-run` zawiera tylko `dist/`, README, LICENSE,
   CHANGELOG (asercja w CI: brak `test/`, `docs/`, `scripts/`).
@@ -482,7 +486,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 | Prompt injection z treści plików | średnie | lista zakazana, zgoda, opisy narzędzi, okno uprawnień klienta |
 | Inny proces tego samego użytkownika czyta sejf | niskie–średnie | uczciwie opisane (ADR-0007 pkt 6), osobny token z minimalnymi uprawnieniami, wymiana tokenu |
 | `@napi-rs/keyring` nie instaluje się na jakiejś platformie | niskie | plan B: CLI systemowe za interfejsem `secrets.ts`; `setup --store file` jako ostateczność |
-| Klient bez elicitation / structuredContent / progress | średnie | podgląd + `confirm`; tekst JSON zawsze obok `structuredContent` |
+| Klient bez elicitation / structuredContent / progress | pewne dla OpenCode 1.18.31 (F0) | podgląd + `confirm`; tekst JSON zawsze obok `structuredContent` |
 | OpenCode: limit 5 s w formacie płaskim | pewne bez ustawienia | `timeout: 600000` w `drime-mcp config opencode` |
 | `npx` na Windows w Claude Desktop | średnie | sprawdzić w F7; wariant `cmd /c` lub `node` + ścieżka z `drime-mcp config` |
 | Dane osobiste w publicznym repo | średnie | `docs/private/`, privacy-check w CI, decyzja o historii (P7) |
@@ -520,4 +524,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | Plan 1.2 | zrecenzowany (krytyk 2) | 2026-12-14 |
 | Plan 1.3 | gotowy; P3, P4, P5 rozstrzygnięte; ADR 0006 przyjęta, pozostałe proponowane | 2026-12-14 |
 | Git, czyszczenie danych osobowych | zrobione | 2026-12-14 |
-| F0–F9 | nie rozpoczęte | — |
+| F0 | zrobione (bez ręcznego sprawdzenia Claude Code i Desktop) | 2026-12-14 |
+| F1–F9 | nie rozpoczęte | — |

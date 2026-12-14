@@ -1,0 +1,34 @@
+{
+  "name": "drime-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Unofficial MCP server for Drime cloud storage (drime.cloud)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "drime-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README*",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}

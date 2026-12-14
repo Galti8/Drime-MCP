@@ -31,7 +31,7 @@ prostej instalacji, braku danych osobowych w repozytorium i historii, oraz posza
    uruchamiany przed każdym commitem wydania i w CI (tam tylko wzorce ogólne). Tożsamość git w tym repo to zastępcza
    `drime-mcp-dev`; przed publikacją użytkownik wybiera tożsamość GitHub (np. adres noreply) i decyduje, czy publikować
    historię, czy świeże repo z jednym commitem.
-6. **CI** (GitHub Actions): Windows, macOS, Ubuntu × Node 20, 22, 24: build, testy jednostkowe, kontraktowe, e2e;
+6. **CI** (GitHub Actions): Windows, macOS, Ubuntu × Node 22, 24, 26: build, testy jednostkowe, kontraktowe, e2e;
    testy na żywo tylko ręcznie (workflow_dispatch z sekretem repozytorium, poza v1).
 7. **Wydanie**: `package.json` z polem `files` (`dist`, `README*`, `LICENSE`, `CHANGELOG.md`); `npm pack --dry-run`
    sprawdzany w CI (brak `test/`, `docs/`, `scripts/`), SemVer, CHANGELOG.
