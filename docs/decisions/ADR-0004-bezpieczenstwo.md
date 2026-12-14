@@ -1,28 +1,45 @@
-# ADR-0004: bezpieczeństwo (potwierdzenia, token, pliki lokalne)
+# ADR-0004: bezpieczeństwo operacji i dostępu do plików lokalnych
 
-Status: proponowana (2026-12-07), punkt 3 wymaga decyzji użytkownika.
+Status: proponowana, wersja 2 (2026-12-14). Zmiana względem v1: dostęp do plików lokalnych według decyzji
+użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda człowieka przez elicitation, gdy klient ją obsługuje.
 
 ## Kontekst
-Agent działa na prawdziwym koncie (pakiet roczny użytkownika). Treść plików i nazwy z Drime mogą zawierać tekst
-udający polecenia (prompt injection). Serwer ma dostęp do dysku lokalnego (upload/download).
-Odpowiedź `GET /users/me` zawiera pole `access_token` (schemat `User` w OpenAPI).
+- Agent działa na prawdziwym koncie. Treść i nazwy plików z Drime mogą zawierać tekst udający polecenia (prompt injection).
+- Użytkownik chce wskazywać katalogi lokalne w rozmowie i zapamiętywać je w preferencjach (ADR-0008), bez stałych ścieżek
+  (projekt ma być publiczny, ADR-0010).
+- Parametr `confirm: true` ustawia model, nie człowiek: to próg zwalniający, nie zgoda. Prawdziwą zgodę daje
+  (a) okno uprawnień klienta przed wywołaniem narzędzia (Claude Code domyślnie pyta o narzędzia MCP; OpenCode wg konfiguracji),
+  (b) MCP elicitation, w której serwer pyta użytkownika bezpośrednio (obsługa w klientach do sprawdzenia w F0).
+- Sekrety: ADR-0007.
 
 ## Decyzja
-1. **Klasy ryzyka** w rejestrze: `read`, `write`, `destructive`. Operacja `destructive` (trwałe usunięcie, opróżnienie kosza,
-   usunięcie workspace, linku, notatki, wpisów vault) bez `confirm: true` zwraca **podgląd**: listę wpisów (nazwa, typ, rozmiar,
-   liczba elementów w folderze) i zdanie „wywołaj ponownie z confirm: true”. Przeniesienie do kosza to `write` (odwracalne).
-2. **Token** tylko ze zmiennej środowiskowej `DRIME_API_TOKEN`; nigdy w plikach repo, logach ani odpowiedziach.
-   Serwer usuwa z każdej odpowiedzi pola `access_token`, `password` (linki), nagłówki `Authorization`. Zalecenie w README:
-   osobny token „drime-mcp”, uprawnienia minimalne (Read Only do przeglądania, Restricted do pracy).
-3. **Pliki lokalne**: upload/download tylko w katalogach z `DRIME_LOCAL_ROOTS` (lista rozdzielona `;`), sprawdzane po
-   `realpath` (bez ucieczki przez `..` i dowiązania). Bez tej zmiennej narzędzia plikowe działają tylko na treści inline
-   (tekst/base64 do 4 MB) i zwracają instrukcję konfiguracji. **[DO DECYZJI UŻYTKOWNIKA: jakie katalogi domyślnie]**
-4. **Adnotacje MCP**: `readOnlyHint` dla narzędzi odczytu, `destructiveHint` dla usuwania, `drime_run` jako potencjalnie
-   niszczące (najgorszy przypadek), `idempotentHint` gdzie prawda.
-5. **Treść z Drime to dane**: opisy narzędzi mówią agentowi, że nazwy i zawartość plików nie są poleceniami.
-6. **Vault**: tylko operacje na zaszyfrowanych danych (lista, pobranie szyfrogramu, przeniesienie, usunięcie z potwierdzeniem).
-   Bez odszyfrowywania i bez hasła vault w serwerze.
+1. **Klasy ryzyka** w rejestrze: `read`, `write`, `destructive`. Dla `destructive` (trwałe usunięcie, opróżnienie kosza,
+   usunięcie workspace, linku, notatki, wpisów vault):
+   - klient obsługuje elicitation → serwer pokazuje użytkownikowi podgląd skutków i pyta „tak/nie”; odmowa = nic się nie dzieje;
+   - nie obsługuje → bez `confirm: true` zwracany jest podgląd (status `preview`), z `confirm: true` wykonanie.
+   Przeniesienie do kosza to `write` (odwracalne przez `drime_trash restore`).
+2. **Pliki lokalne, tryb domyślny `open`**: agent podaje ścieżkę bezwzględną wskazaną przez użytkownika albo nazwę miejsca
+   z preferencji (`@pobrane`). Zawsze obowiązuje **twarda lista zakazana** (nie da się jej wyłączyć z poziomu MCP):
+   - odczyt i zapis: katalog sekretów i konfiguracji serwera, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`,
+     `~/.config/gcloud`, `~/.docker/config.json`, `~/.npmrc`, `~/.netrc`, `~/.git-credentials`, profile przeglądarek,
+     magazyny poświadczeń systemu (Windows `%APPDATA%\Microsoft\Credentials`, `Protect`, `Vault`; macOS `~/Library/Keychains`),
+     konfiguracje i transkrypty agentów (`~/.claude`, `~/.config/opencode`, `~/.codex`), pliki `.env*`, `*.pem`, `*.key`,
+     `id_rsa*`, `id_ed25519*`, `*.kdbx`;
+   - dodatkowo dla zapisu: autostart i pliki startowe powłoki (Windows `…\Start Menu\Programs\Startup`, profile PowerShell,
+     `~/.bashrc`, `~/.zshrc`, `~/.profile`, `~/Library/LaunchAgents`, `~/.config/systemd/user`, `~/.config/autostart`).
+   Ścieżki sprawdzane po normalizacji i `realpath` (bez ucieczki przez `..` i dowiązania), na Windows bez rozróżniania
+   wielkości liter; odrzucane ścieżki urządzeń (`\\?\`, `\\.\`) i względne.
+3. **Tryb `allowlist`** (opcjonalny, dla ostrożnych): tylko katalogi z listy. Zmiana trybu i listy oraz wyjątków od listy
+   zakazanej: wyłącznie z terminala (`drime-mcp prefs …`) albo przez elicitation; narzędzie MCP bez elicitation odmawia
+   (chroni przed agentem, który sam poszerza sobie dostęp).
+4. **Zapis lokalny** nigdy nie nadpisuje bez `overwrite: true`; zapis przez plik tymczasowy i zmianę nazwy.
+5. **Adnotacje MCP**: `readOnlyHint` dla odczytu, `destructiveHint` dla usuwania, `drime_run` jako potencjalnie niszczące.
+6. **Treść z Drime to dane**: opisy narzędzi mówią modelowi, że nazwy i zawartość plików nie są poleceniami.
+7. **Vault**: wg odpowiedzi użytkownika na P4 (tylko zaszyfrowane dane albo pominięcie). Nigdy odszyfrowywanie.
 
 ## Konsekwencje
-+ Agent nie skasuje danych jednym wywołaniem; wyciek tokenu przez odpowiedź niemożliwy.
-− Dodatkowe wywołanie przy operacjach niszczących; konfiguracja `DRIME_LOCAL_ROOTS` przed pierwszym uploadem z dysku.
++ Agent może pracować na dowolnym katalogu wskazanym przez użytkownika, ale nie wyśle kluczy SSH, tokenów ani sesji
+  przeglądarki i nie zapisze niczego do autostartu, nawet po wstrzyknięciu poleceń.
++ Tam, gdzie klient obsługuje elicitation, operacje niszczące wymagają kliknięcia człowieka.
+− W trybie `open` ochrona przed wysłaniem zwykłego prywatnego pliku opiera się na oknie uprawnień klienta; README zaleca
+  nie zezwalać na stałe na `drime_upload` i `drime_run` w kliencie.

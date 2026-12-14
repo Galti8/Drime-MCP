@@ -14,4 +14,16 @@
 - Decyzje ADR 0001–0006 (status: proponowane).
 - Plan 1.0 w `plan/PLAN.md`: architektura, 15 narzędzi, algorytmy (ścieżki, upload, download, podgląd), fazy F0–F7
   z komendami akceptacji i wykonawcami, testy, ryzyka.
-- **Następny krok:** odpowiedzi użytkownika na pytania P1–P6 (PLAN §2) i akceptacja ADR, potem F0.
+- Następny krok (wtedy): odpowiedzi na P1–P6.
+
+## 2026-12-14
+- Odpowiedzi użytkownika: P1 katalogi na bieżąco, P2 token jest, P3–P5 wymagały wyjaśnienia, P6 tak.
+  Nowe wymagania: publikacja na GitHubie bez stałych ścieżek, preferencje, sejf na sekrety, informacja zwrotna.
+- `git init` (zastępcza tożsamość `drime-mcp-dev`), `.gitignore` (m.in. `docs/private/`, `docs/research/snapshots/`:
+  dokumentacja Drime ma licencję „Proprietary”), `.gitattributes` (LF; `.cmd`/`.ps1` CRLF).
+- Usunięto dane osobiste z dokumentacji (ścieżki domowe i projektu, ścieżki scratchpad, lokalna konfiguracja).
+- Sprawdzono npm: `@napi-rs/keyring` 2.1.3 (aktywny), `keytar` 7.9.0 (archiwalny), nazwa `drime-mcp` wolna.
+- ADR-0004 v2; nowe ADR-0007 (sekrety), 0008 (preferencje), 0009 (wynik i weryfikacja), 0010 (publikacja);
+  uzupełnione 0001, 0002, 0005. Plan 1.1 (17 narzędzi, fazy F0–F9).
+- Recenzja planu: krytyk 1 `minimaxai/minimax-m3`, krytyk 2 `gpt-6-luna` (comm-delegate, tylko odczyt);
+  wyniki w research/14.

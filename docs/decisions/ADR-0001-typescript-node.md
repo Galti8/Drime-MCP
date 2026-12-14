@@ -12,8 +12,8 @@ Status: proponowana (2026-12-07), do potwierdzenia przez użytkownika.
 
 ## Decyzja
 TypeScript kompilowany `tsc` do `dist/`, uruchamiany `node dist/index.js`. Pakiety produkcyjne: `@modelcontextprotocol/server`
-(2.4.x, przypięta wersja minor) i `zod` 4. HTTP: wbudowany `fetch`, `node:stream`, `node:crypto`. Testy: wbudowany `node:test`
-(+ `@modelcontextprotocol/client` jako devDependency do testów e2e). Żadnych innych zależności bez osobnego ADR.
+(2.4.x, przypięta wersja minor), `zod` 4 i `@napi-rs/keyring` (sejf systemowy, ADR-0007). HTTP: wbudowany `fetch`, `node:stream`, `node:crypto`. Testy: wbudowany `node:test`
+(+ `@modelcontextprotocol/client` jako devDependency do testów e2e). Żadnych innych zależności produkcyjnych bez osobnego ADR. Wymagany Node ≥ 20 (wymóg SDK v2), testowane 20/22/24 (ADR-0010).
 Plan awaryjny: jeśli v2 okaże się niezgodny z którymś klientem w teście F0, przejście na `@modelcontextprotocol/sdk` 1.32.x
 (API `registerTool` jest w obu, zmiana dotyczy importów).
 

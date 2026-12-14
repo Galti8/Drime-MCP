@@ -1,6 +1,6 @@
 # ADR-0002: katalog operacji (find/describe/run) + kilkanaście narzędzi głównych
 
-Status: proponowana (2026-12-07), do potwierdzenia przez użytkownika.
+Status: proponowana (2026-12-07, uzupełniona 2026-12-14), do potwierdzenia przez użytkownika.
 
 ## Kontekst
 - Token osobisty sięga co najmniej 66 operacji z OpenAPI i wielu tras spoza specyfikacji (~150+ łącznie).
@@ -16,8 +16,10 @@ Dwie warstwy nad jednym rejestrem operacji (single source of truth):
 1. **Narzędzia katalogu** (dostęp do 100% funkcji):
    `drime_find` (szukaj operacji i przepisów po słowach, PL/EN), `drime_describe` (pełny schemat parametrów,
    przykład, zakres, klasa ryzyka, pułapki), `drime_run` (wykonaj operację z walidacją parametrów).
-2. **Narzędzia główne** (ok. 12, najczęstsze zadania, gotowe przepisy wieloetapowe), np. lista/szukanie,
-   info, upload, download, mkdir, przenieś/zmień nazwę/kopiuj, kosz/przywróć, link udostępniania, status konta.
+2. **Narzędzia główne** (12, najczęstsze zadania, gotowe przepisy wieloetapowe): status, lista, szukanie, info, mkdir,
+   upload, download, przenieś/zmień nazwę, kopiuj, usuń, kosz, link udostępniania.
+3. **Narzędzia pomocnicze** (2): `drime_prefs` (preferencje, ADR-0008) i `drime_history` (dziennik, ADR-0009).
+Razem 17 narzędzi; pełna lista w PLAN §3.4.
 Operacje klasy NISZCZĄCEJ (trwałe usunięcie, opróżnienie kosza, usunięcie workspace) zwracają najpierw
 podgląd skutków, a wykonują się dopiero z `confirm: true`.
 
