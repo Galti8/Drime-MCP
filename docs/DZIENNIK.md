@@ -107,3 +107,10 @@
 - Zasada „nazwy zamiast numerów” (PLAN §3.4b) w całym serwerze; workspace można podać nazwą.
 - Testy: 110/110, oba skrypty na żywo zielone. Ustalenia: research/12.
 - **Następny krok:** F6 (trasy spoza OpenAPI) albo F7, według PLAN.
+
+### F7, F6, F8 (2026-12-22)
+- F6: `src/registry/extra.ts` (tagi, komentarze, wersje, notatki, aktywność, rozmiary, kolor folderu); wspólne typy w `src/registry/fields.ts`. Notatki przeniesione na `/v1/notes`.
+- F7: README.md i README.pl.md. Claude Code: połączenie i zadania. OpenCode: połączenie. Claude Desktop: do sprawdzenia przez użytkownika (narzędzia, `drime_status`, pytanie przy usuwaniu na zawsze).
+- F8: `scripts/eval-agents.mjs`, `scripts/test-live-load.mjs`, research/13.
+- Pozostałość na koncie: jedna notatka „drime-mcp-test” w starym systemie notatek, której nie udało się usunąć przez API.
+- **Następny krok:** Claude Desktop, agent w OpenCode, potem F9 (publikacja, za zgodą użytkownika).

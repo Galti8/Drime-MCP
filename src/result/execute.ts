@@ -133,7 +133,7 @@ export async function approve({ server, mcp }: Call, action: string, title: stri
 }
 
 async function namesOf({ client, params, signal }: OpContext): Promise<string[] | undefined> {
-  const ids = ((params.entryIds as number[] | undefined) ?? (typeof params.entryId === 'number' ? [params.entryId] : [])).slice(0, 50);
+  const ids = ((params.entryIds as number[] | undefined) ?? [params.entryId ?? params.file].filter((id) => typeof id === 'number')).slice(0, 50);
   if (ids.length === 0) return undefined;
   const found = await Promise.allSettled(ids.map((id) => client.request({ path: `/file-entries/${id}/model`, signal }) as Promise<{ fileEntry: { name: string } }>));
   return found.flatMap((one) => (one.status === 'fulfilled' ? [one.value.fileEntry.name] : []));

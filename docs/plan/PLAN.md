@@ -582,4 +582,7 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | F4 | zrobione na atrapie; na żywo tylko odczyty (zapisy: F5) | 2026-12-22 |
 | F5 | zrobione dla narzędzi głównych; reszta listy niżej w F5 „Zostało” | 2026-12-22 |
 | F5a | zrobione: foldery i workspace'y | 2026-12-22 |
-| F6–F9 | nie rozpoczęte | — |
+| F6 | zrobione: 27 operacji spoza dokumentacji (`src/registry/extra.ts`), każda sprawdzona na żywo; kandydaci w research/12 | 2026-12-22 |
+| F7 | zrobione dla Claude Code i OpenCode (połączenie); Claude Desktop do sprawdzenia przez użytkownika | 2026-12-22 |
+| F8 | zrobione na Haiku w Claude Code (research/13); agent w OpenCode czeka na limit darmowych modeli | 2026-12-22 |
+| F9 | nie rozpoczęte, wymaga decyzji P7 i P8 oraz zgody na publikację | — |

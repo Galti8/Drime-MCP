@@ -7,7 +7,7 @@ import { download } from '../recipes/download.ts';
 import { expandPlace, listFolder, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
 import { checkName, upload } from '../recipes/upload.ts';
 import { findWorkspace, workspaceName } from '../recipes/workspaces.ts';
-import { describeEntry } from '../registry/ops.ts';
+import { describeEntry } from '../registry/fields.ts';
 import { fold, getOperation } from '../registry/search.ts';
 import type { Params } from '../registry/types.ts';
 import { respond, type Envelope } from '../result/envelope.ts';

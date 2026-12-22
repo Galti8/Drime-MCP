@@ -26,6 +26,7 @@ export function compactEntry(entry: Record<string, any>): Record<string, unknown
     workspaceId: entry.workspace_id,
     updatedAt: entry.updated_at,
     ...(entry.mime ? { mime: entry.mime } : {}),
+    ...(entry.tags?.length ? { tags: entry.tags.map((tag: { name: string }) => tag.name) } : {}),
     ...(entry.deleted_at ? { deletedAt: entry.deleted_at } : {}),
     ...(entry.shareable_link || entry.shareable_link_count ? { hasLink: true } : {}),
   };
@@ -35,6 +36,12 @@ export function compactEntry(entry: Record<string, any>): Record<string, unknown
 export function compact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(compact);
   if (value === null || typeof value !== 'object') return value;
+  if ('content_json' in value && 'plain_text' in value) {
+    const note = value as Record<string, unknown>;
+    return { id: note.id, title: note.title, text: note.plain_text, workspaceId: note.workspace_id, updatedAt: note.updated_at, ...(note.deleted_at ? { deletedAt: note.deleted_at } : {}) };
+  }
+  // The same text again as blocks.
+  if ('note' in value && 'content' in value) return { note: compact(value.note) };
   if ('file_name' in value && 'hash' in value && 'type' in value) return compactEntry(value);
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, compact(item)]));
 }

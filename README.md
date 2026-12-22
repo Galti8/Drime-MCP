@@ -1,7 +1,99 @@
-# Drime MCP
+# drime-mcp
 
-Serwer MCP dla Claude (Code/Desktop) i OpenCode do obsługi usługi https://drime.cloud
-przez „Tokeny dostępu do API”.
+[Polska wersja](README.pl.md)
 
-- Stan prac: [docs/DZIENNIK.md](docs/DZIENNIK.md)
-- Mapa dokumentacji: [docs/README.md](docs/README.md)
+An unofficial [MCP](https://modelcontextprotocol.io) server for [Drime](https://drime.cloud) cloud storage. It lets Claude Code, Claude Desktop and OpenCode
+work with your files: find, send, download, move, copy, share, tag, comment, and restore. Not made or supported by Drime.
+
+- **It checks its work.** After a change it reads the data back from Drime and tells the agent whether it really happened. Where Drime gives no way to check, it says so.
+- **It asks before it destroys.** Deleting means the trash. Deleting for good needs your yes.
+- **It never replaces a file silently.** When a name is taken, it stops and asks.
+- **Your token stays out of the chat.** It is kept in the credential store of your system, not in a configuration file.
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22 or newer. The package is not on npm yet, so use a copy of this repository.
+
+1. In Drime open **Settings → Developers → API access tokens** and create a token only for this server. Give it the permissions you want agents to have; *Read Only* is a good start.
+2. Enter the token. What you type stays invisible.
+   - Windows: double-click `scripts\setup.cmd`
+   - macOS, Linux: `sh scripts/setup.sh`
+
+   Never paste the token into a chat with an agent.
+3. The setup prints ready configurations for your client. You can print them again:
+
+```sh
+node dist/index.js config claude-code      # a command to run in a terminal
+node dist/index.js config claude-desktop   # add to claude_desktop_config.json (Settings → Developer → Edit Config)
+node dist/index.js config opencode         # add to opencode.json
+```
+
+Start a new session (in Claude Desktop: quit and open the app) and ask: *"Check the Drime status."*
+
+Tried with Claude Code and OpenCode 1.18 on Windows. Claude Desktop, macOS and Linux have not been tried yet.
+
+## What to say
+
+- "Send report.pdf to /Projects/2026 and give me a link that works for 7 days."
+- "Download the folder Photos." It goes to your system Downloads folder as a ZIP.
+- "From now on save downloads in D:\Work." or "…just this once."
+- "Move Photos to the workspace Company."
+- "Restore contract.docx from the trash."
+- "What takes the most space?" · "What did you change in Drime yesterday?"
+
+When a file is not in your default workspace, the agent asks before it looks in the others.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `drime_status` | connection, account, workspaces, free space, preferences |
+| `drime_list`, `drime_search`, `drime_info` | look around |
+| `drime_mkdir`, `drime_upload`, `drime_download` | folders and files both ways, whole folders too |
+| `drime_move`, `drime_copy` | also rename, also between workspaces |
+| `drime_delete`, `drime_trash` | trash, restore, delete for good |
+| `drime_link` | public links with password, end date, download switch |
+| `drime_prefs`, `drime_history` | your settings; what this server changed in the last 30 days |
+| `drime_find`, `drime_describe`, `drime_run` | everything else: sharing with people, tags, comments, versions, notes, workspaces, conversion, tracking |
+
+Some operations use addresses that Drime does not document. Each was tried on a real account, but Drime may change them without notice.
+
+## Safety
+
+What protects you:
+
+- Token files, SSH keys, browser profiles and similar places can never be uploaded, whatever the agent is told.
+- Text from files is marked as data, so that instructions hidden in a file are not taken for yours. This lowers the risk; it does not remove it.
+- Passwords and tokens are removed from answers and from the history.
+
+What does not:
+
+- On Windows and Linux another program running as you can read the credential store. Use a separate token with few permissions, and delete it in Drime if in doubt.
+- `DRIME_API_TOKEN` works, but every program can read it. It is meant for automation only.
+
+In your client, do not allow these tools permanently, so that you see each call: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
+`drime_run`, `drime_prefs`.
+
+To keep Claude Code away from this server's own files, add to `~/.claude/settings.json` (Windows paths; on macOS `~/Library/Application Support/drime-mcp`, on Linux `~/.config/drime-mcp`):
+
+```json
+{ "permissions": { "deny": ["Read(~/.drime-mcp/**)", "Edit(~/.drime-mcp/**)"] } }
+```
+
+## Limits
+
+- One folder upload takes at most 5000 files and folders. It always makes a new folder and never mixes with an existing one.
+- Copies of folders are checked in the first 50 subfolders; the answer says when that was not everything.
+- Notes are plain text: replacing the text of a note loses its formatting.
+- Drime Vault is not supported.
+
+## Commands
+
+`node dist/index.js` with `status`, `prefs`, `history`, `doctor` (checks this computer), `logout` (removes the token). Problems usually start to clear up with `doctor`.
+
+## Development
+
+`npm ci`, `npm run build`, `npm test`. The tests use a fake Drime. Scripts named `scripts/test-live*.mjs` write to a real account in a folder of their own and delete it afterwards;
+`scripts/eval-agents.mjs` lets a real agent do everyday tasks on the fake one. Notes and decisions (in Polish) are in [docs/](docs/README.md).
+
+MIT licence.

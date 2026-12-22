@@ -20,13 +20,13 @@ export const results = [];
 export const need = (condition, message) => {
   if (!condition) throw new Error(message);
 };
-export async function call(name, args = {}) {
-  const result = await client.callTool({ name, arguments: args }, { timeout: 300_000 });
+export async function call(name, args = {}, options = {}) {
+  const result = await client.callTool({ name, arguments: args }, { timeout: 300_000, ...options });
   return JSON.parse(result.content[0].text);
 }
 /** Calls a tool that has to succeed, including its read-back. */
-export async function done(name, args) {
-  const reply = await call(name, args);
+export async function done(name, args, options) {
+  const reply = await call(name, args, options);
   need(reply.status === 'done' && reply.verified?.passed !== false, `${name}: ${JSON.stringify({ status: reply.status, error: reply.error, verified: reply.verified, warnings: reply.warnings })}`);
   return reply;
 }

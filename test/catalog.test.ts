@@ -31,6 +31,19 @@ test('a file missing in the default workspace: the model is told to ask about th
   assert.equal((await run('files.list', { query: 'private' })).next, undefined);
 });
 
+test('what cannot be taken back is shown first: the text of a note, a comment', async (t) => {
+  const { run, notes, comments } = await start(t);
+  const { note } = (await run('notes.create', { title: 'Lista', content: 'mleko' })).result;
+  const asked = await run('notes.replaceText', { noteId: note.id, content: 'chleb' });
+  assert.equal(asked.status, 'preview');
+  assert.match(asked.result.wouldAffect[0], /"Lista": mleko/);
+  assert.equal(notes.get(note.id).plain_text, 'mleko');
+  const [comment] = (await run('comments.add', { id: 1, text: 'ważne' })).result.comment;
+  assert.match((await run('comments.delete', { entryId: 1, id: comment.id })).result.wouldAffect[0], /ważne/);
+  assert.equal(comments.size, 1);
+  assert.equal((await run('comments.delete', { entryId: 1, id: 999 })).error.code, 'NOT_FOUND');
+});
+
 test('an entry of another workspace works without naming the workspace', async (t) => {
   const { run, seen, entries } = await start(t);
   const folder = await run('files.list', { folderId: 20 });

@@ -1,33 +1,12 @@
 import { z } from 'zod';
 import { DrimeError } from '../http/errors.ts';
 import { listAll, readPage } from '../http/paginate.ts';
+import { EXTRA } from './extra.ts';
+import { describeEntry, entryId, entryIds, id, model, orMissing, page, perPage, text, workspaceId, type Entry } from './fields.ts';
 import type { Check, OpContext, Operation, Verify } from './types.ts';
 
-const id = z.number().int().positive();
-const entryId = id.describe('Entry id (a number, not the hash)');
-const entryIds = z.array(id).min(1).max(500).describe('Entry ids (numbers, not hashes)');
-const workspaceId = z.number().int().nonnegative().optional().describe('0 = personal workspace. Omit it: the entry\'s own or the default workspace is used');
 const folder = z.number().int().positive().nullable();
-const page = z.number().int().positive().optional();
-const perPage = z.number().int().min(1).max(200).optional();
 const permissions = z.array(z.enum(['view', 'edit', 'download'])).min(1);
-const text = z.string().min(1);
-
-type Entry = Record<string, any>;
-
-const model = async ({ client, signal }: OpContext, entry: unknown): Promise<Entry> =>
-  ((await client.request({ path: `/file-entries/${entry}/model`, signal })) as Entry).fileEntry;
-
-/** undefined when Drime says it does not exist */
-async function orMissing<T>(promise: Promise<T>): Promise<T | undefined> {
-  try {
-    return await promise;
-  } catch (error) {
-    if (error instanceof DrimeError && error.code === 'NOT_FOUND') return undefined;
-    throw error;
-  }
-}
-
 /** Checks every entry of a batch on its own, so that a partial success is visible. */
 const eachEntry =
   (label: string, test: (entry: Entry | undefined, ctx: OpContext) => boolean): Verify =>
@@ -39,9 +18,6 @@ const eachEntry =
     }
     return checks;
   };
-
-// Drime updates the size of a folder late, so it is left out (research/12).
-export const describeEntry = (entry: Entry) => `"${entry.name}" (${entry.type}${entry.type === 'folder' ? '' : `, ${entry.file_size ?? 0} bytes`}${entry.updated_at ? `, changed ${String(entry.updated_at).slice(0, 10)}` : ''})`;
 
 const MAX_FOLDERS = 50;
 
@@ -186,7 +162,7 @@ export const OPERATIONS: Operation[] = [
 
   // Files and folders
   {
-    id: 'files.list', title: 'List or search files', keywords: 'list search find browse folder contents files trash starred shared recent lista szukaj znajdź pliki plik zawartość folderu kosz ulubione udostępnione ostatnie',
+    id: 'files.list', title: 'List or search files', keywords: 'list search find browse folder contents files trash starred shared lista szukaj znajdź pliki plik zawartość folderu kosz ulubione udostępnione',
     description:
       'Entries of one folder (folderId; omit it for the main folder), or a search by name in one workspace (query). ' +
       'Filters: deletedOnly = trash, starredOnly, recentOnly, sharedOnly.',
@@ -350,8 +326,8 @@ export const OPERATIONS: Operation[] = [
     traps: ['A new upload has no stored hash until files.verifyIntegrity runs, so "not found" does not prove that the content is missing.'],
   },
   {
-    id: 'files.backups', title: 'List earlier versions of a file', keywords: 'versions history backup wersje historia kopie poprzednie plik',
-    description: 'Backup history of one file. It may be empty.',
+    id: 'files.backups', title: 'List device backups of a file', keywords: 'backup device kopia zapasowa urządzenie',
+    description: 'Backup history of one file from the Drime desktop app. For earlier versions use versions.list.',
     method: 'GET', path: '/file-backup', inQuery: { file_id: entryId, userId: id.describe('From account.me. Drime answers 500 without it'), perPage, workspaceId }, scope: 'files.read', risk: 'read', page: true,
     example: { file_id: 123, userId: 7 },
   },
@@ -452,7 +428,7 @@ export const OPERATIONS: Operation[] = [
     verify: async (ctx) => [{ check: 'the link is gone', ok: (await link(ctx)) === undefined }],
   },
 
-  // Tracking and notes
+  // Tracking
   {
     id: 'tracking.list', title: 'List tracked files', keywords: 'tracking send track śledzenie śledzone pliki',
     description: 'Files for which Drime records who opened them.',
@@ -469,35 +445,19 @@ export const OPERATIONS: Operation[] = [
     method: 'POST', path: '/track/setTracked', inBody: { file_id: entryId, tracked: z.boolean() }, scope: 'track.write', risk: 'write', idempotent: true,
     example: { file_id: 123, tracked: true }, verify: { none: 'Drime answers with "updated"; how the file shows it was not confirmed.' },
   },
-  {
-    id: 'notes.list', title: 'List notes', keywords: 'notes notatki lista',
-    description: 'All notes of the user.',
-    method: 'GET', path: '/notes', scope: '(not documented)', risk: 'read', example: {},
-  },
-  {
-    id: 'notes.get', title: 'Read a note', keywords: 'note read notatka przeczytaj pokaż',
-    description: 'Title and text of one note.',
-    method: 'GET', path: '/getNote/{id}', inPath: { id }, scope: '(not documented)', risk: 'read', example: { id: 5 },
-  },
-  {
-    id: 'notes.create', title: 'Create a note', keywords: 'new note write notatka utwórz zapisz nowa',
-    description: 'Creates a note.',
-    method: 'POST', path: '/notes/create', inBody: { title: text, body: z.string() }, scope: '(not documented)', risk: 'write', example: { title: 'Ideas', body: 'First idea' },
-    verify: async (ctx, result) => {
-      if (!result?.note?.id) return undefined;
-      const now = (await ctx.client.request({ path: `/getNote/${result.note.id}`, signal: ctx.signal })) as Entry;
-      return [{ check: 'note exists with this title', ok: (now.data ?? now).title === ctx.params.title }];
-    },
-  },
+
+  ...EXTRA,
 ];
 
 const VAULT = 'Vault is encrypted on the user\'s device and is left out of version 1 (PLAN, answer P4).';
+const OLD_NOTES = 'The old notes, which the Drime app no longer shows; notes.* use the current ones (research/12).';
 const UPLOAD = 'A step of sending or fetching file content, which a model cannot do by itself; part of drime_upload and drime_download.';
 
 /** Documented routes that drime_run does not offer, with the reason. */
 export const EXCLUDED: Record<string, string> = {
   'DELETE /file-entries': 'Outdated; the same as POST /file-entries/delete.',
   'GET /track/infos/{id}': 'The same address as GET /track/infos/{entryId}.',
+  'GET /notes': OLD_NOTES, 'GET /getNote/{id}': OLD_NOTES, 'POST /notes/create': OLD_NOTES,
   'GET /vault': VAULT, 'POST /vault/create': VAULT, 'GET /vault/file-entries': VAULT, 'GET /vault/entries': VAULT,
   'POST /vault/file-entries/move': VAULT, 'POST /vault/delete-entries': VAULT, 'GET /vault/entries/download/{entryId}': VAULT,
   'PUT /vault/{entryId}': VAULT, 'POST /vault/{entryId}': VAULT,

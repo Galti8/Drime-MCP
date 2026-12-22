@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { mockDrime } from './mock-drime.ts';
 
@@ -22,6 +23,8 @@ export interface FakeEntry {
   file_size: number;
   path: string;
   content: string;
+  color?: string | null;
+  tags?: { id: number; name: string }[];
 }
 
 /** A small Drime that remembers changes and copies the oddities seen on the real one (docs/research/12). */
@@ -34,6 +37,10 @@ export async function fakeDrime(t: TestContext) {
   const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
+  const tags = new Map<string, number>();
+  const comments = new Map<number, any>();
+  const notes = new Map<string, any>();
+  const history = new Map<number, any[]>();
   let next = 100;
   const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++, content = '0123456789') => {
     const entry = { id, name, type, workspace_id, parent_id, deleted_at: null, file_hash: null, file_name: `uuid-${id}`, hash: `h${id}`, file_size: Buffer.byteLength(content), content,
@@ -43,7 +50,12 @@ export async function fakeDrime(t: TestContext) {
   };
   /** Like the real one: a file of the same name is replaced without a word. */
   const upload = (name: string, parent: number | null, workspace: number, content: string) => {
-    for (const old of [...entries.values()]) if (old.name === name && old.parent_id === parent && old.workspace_id === workspace && !old.deleted_at) entries.delete(old.id);
+    for (const old of [...entries.values()]) if (old.name === name && old.parent_id === parent && old.workspace_id === workspace && !old.deleted_at) {
+      entries.delete(old.id);
+      const made = add(name, parent, workspace, 'text', next++, content);
+      history.set(made.id, [{ id: String(next++), name: null, restoredFrom: null, content: old.content }, ...(history.get(old.id) ?? [])]);
+      return made;
+    }
     return add(name, parent, workspace, 'text', next++, content);
   };
   const removeTree = (id: number) => {
@@ -113,7 +125,7 @@ export async function fakeDrime(t: TestContext) {
         }
         return ok;
       }
-      if (route === '/user/space-usage') return { json: { used: 1, available: 2 } };
+      if (route === '/user/space-usage') return { json: { used: 1_073_741_824, available: 21_474_836_480 } };
       if (/^\/file-entries\/(un)?star$/.test(route)) {
         for (const target of json.entryIds) route.endsWith('/star') ? stars.add(target) : stars.delete(target);
         return ok;
@@ -131,6 +143,64 @@ export async function fakeDrime(t: TestContext) {
           return made;
         };
         return { json: { entries: json.entryIds.map((target: number) => copy(entries.get(target)!, json.destinationId)) } };
+      }
+      // Not documented by Drime; answers copied from the real one (docs/research/12).
+      const tagging = route.match(/^\/file-entries\/tags\/(add|remove)$/)?.[1];
+      if (tagging) {
+        for (const name of json.tags) if (!tags.has(name)) tags.set(name, next++);
+        for (const target of json.entryIds.map((one: number) => entries.get(one)!)) {
+          target.tags = (target.tags ?? []).filter((tag: { name: string }) => !json.tags.includes(tag.name));
+          if (tagging === 'add') target.tags.push(...json.tags.map((name: string) => ({ id: tags.get(name), name })));
+        }
+        return { json: { tags: json.tags.map((name: string) => ({ id: tags.get(name), name })) } };
+      }
+      if (route === '/file-entry-tags') return { json: { results: [...tags].map(([name, tag]) => ({ id: tag, name })) } };
+      if (route.startsWith('/file-entry-tags/') && verb === 'DELETE') {
+        for (const [name, tag] of tags) if (route.endsWith(`/${tag}`)) tags.delete(name);
+        return ok;
+      }
+      if (route === '/folder/color') return (entries.get(json.file)!.color = json.color), ok;
+      const told = route.match(/^\/comments\/(\w+)/)?.[1];
+      if (told === 'getAll') {
+        const here = [...comments.values()].filter((comment) => route.endsWith(`/${comment.file_id}`));
+        return { json: here.filter((comment) => !comment.replying_to).map((comment) => ({ ...comment, replies: here.filter((reply) => reply.replying_to === comment.id) })) };
+      }
+      if (told === 'add' || told === 'reply') {
+        const comment = { id: next++, file_id: json.id, content: json.text, replying_to: json.commentId ?? null };
+        comments.set(comment.id, comment);
+        return { json: { comment: [comment] } };
+      }
+      if (told === 'update') return { json: { comment: Object.assign(comments.get(json.id), { content: json.text }) } };
+      if (told === 'delete') return comments.delete(json.id), ok;
+      const version = route.match(/^\/file-versions\/(\d+)\/(history|name|revert)$/);
+      if (version?.[2] === 'revert') {
+        const [owner, old] = [...history].find(([, list]) => list.some((item) => item.id === version[1]))!;
+        const chosen = old.find((item) => item.id === version[1]);
+        const entry = entries.get(owner)! as FakeEntry & { from?: string };
+        old.unshift({ id: String(next++), name: null, restoredFrom: null, content: entry.content });
+        Object.assign(entry, { content: chosen.content, file_size: Buffer.byteLength(chosen.content), from: chosen.id });
+        return { json: { fileEntry: entry } };
+      }
+      if (version) {
+        const list = history.get(Number(version[1])) ?? [];
+        if (version[2] === 'name') list.find((item) => item.id === String(json.versionId)).name = json.name;
+        return { json: { current: { id: `live:${version[1]}`, restoredFrom: (entries.get(Number(version[1])) as any).from ?? null }, versions: list } };
+      }
+      if (route.startsWith('/v1/notes')) {
+        const [, which, action] = route.match(/^\/v1\/notes\/?([^/]*)\/?(.*)$/)!;
+        const plain = (blocks: any[]) => blocks.map(({ content }) => content[0]?.text ?? '').join('\n');
+        if (which === 'trash') return { json: { notes: [...notes.values()].filter((note) => note.deleted_at) } };
+        if (which === 'search') return { json: { notes: [...notes.values()].filter((note) => note.title.includes(searchParams.get('q'))) } };
+        if (!which && method === 'GET') return { json: { notes: [...notes.values()].filter((note) => !note.deleted_at) } };
+        const note = which ? notes.get(which) : { id: randomUUID(), workspace_id: json.workspaceId, plain_text: '', content_json: '[]', deleted_at: null };
+        if (!note) return missing;
+        notes.set(note.id, note);
+        if (action === 'force') return notes.delete(note.id), ok;
+        if (verb === 'DELETE') return (note.deleted_at = 'now'), ok;
+        if (action === 'restore') note.deleted_at = null;
+        if (json.title) note.title = json.title;
+        if (json.content) Object.assign(note, { plain_text: plain(json.content), content_json: JSON.stringify(json.content) });
+        return { json: { note, content: [] } };
       }
       const folder = route.match(/^\/folders\/(\w+)\/(count|path)$/);
       if (folder?.[2] === 'count') return { json: { count: [...entries.values()].filter((entry) => entry.parent_id === Number(folder[1])).length } };
@@ -176,5 +246,5 @@ export async function fakeDrime(t: TestContext) {
     }
     return act();
   });
-  return { ...mock, add, entries, deleted, links, workspaces, trouble };
+  return { ...mock, add, entries, tags, comments, notes, deleted, links, workspaces, trouble };
 }

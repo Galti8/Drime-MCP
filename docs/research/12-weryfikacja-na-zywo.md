@@ -80,3 +80,27 @@ Przez serwer MCP działają na żywo: `drime_status`, `drime_list`, `drime_info`
 | ZIP folderu po rozpakowaniu: 73/73 zgodne SHA-256 | bez zmian |
 | upload z `relativePath` „a/b/plik” tworzy foldery | nieużywane: foldery tworzymy jawnie |
 | wysłanie 73 plików: ok. 17 s, z porównaniem SHA-256 ok. 25 s | 4 pliki naraz, postęp po każdym |
+
+## Trasy spoza OpenAPI (F6, 2026-12-22)
+Zebrane wszystkie chunki JS aplikacji: 1316 z 1316 (manifest z 2026-12-22), 2102 surowe wyniki (z szumem). Odczyty sprawdzone GET-em, zapisy
+na własnym pliku, tagu, komentarzu i notatce, potem usuniętych. Operacje: `src/registry/extra.ts`, test: `scripts/test-live.mjs --write`.
+
+| Ustalenie | Skutek w kodzie |
+|---|---|
+| **Udokumentowane `POST /notes/create`, `GET /notes`, `GET /getNote/{id}` to stary system: nowe `GET /v1/notes`, którego używa aplikacja, takiej notatki nie zwraca, a usunąć jej przez API się nie udało** (`DELETE /notes/{id}` → metoda nieobsługiwana) | `notes.*` używają `/v1/notes`; stare trasy wykluczone z powodem |
+| Notatka = lista bloków (`content`), `plain_text` powstaje tylko z `content: [{type:'text', text, styles:{}}]` | `noteText` zamienia wiersze na akapity |
+| **Nowa wersja pliku powstała tylko przy tej samej nazwie i tym samym typie MIME**; bez typu są dwa pliki o jednej nazwie | serwer i tak odmawia przy zajętej nazwie |
+| Po zastąpieniu plik ma nowe id, a link starego nie przechodzi na nowy | zastępowania nadal nie oferujemy |
+| Cofnięcie wersji zachowuje obecną treść jako wersję; wersje bez nazwy Drime trzyma 90 dni | `versions.revert` to zwykły zapis |
+| Tagi widać tylko na liście plików, nie w `/model`; próbowane filtry po tagu nie działały | kontrola przez listę folderu |
+| `folder/color` przyjmuje dowolny tekst jako kolor | sprawdzamy format `#rrggbb` |
+| `comments/archive` ukrywa komentarz na liście | nieoferowane |
+| `drive/folders/{id}/storage-breakdown` podał właściwy rozmiar folderu od razu (jedna próba) | `folders.usage` |
+
+**Odpowiada, ale nieoferowane** (na koncie nie było danych do sprawdzenia albo mało przydatne): `sign/envelopes`, `sign/templates`, `sign/usage`, `whiteboards`,
+`designs/recent`, `playlists`, `contacts`, `cloud-imports/active`, `drive/media-buckets`, `v1/note-databases`, `quick-access`, `sync/changes`, `workspace/{id}/labels`,
+`workspace/{id}/dashboard`, `workspace/{id}/member-usage`, `workspace/{id}/shared-summary`, `folder/{id}/naming-rules`.
+**Pominięte celowo:** `user-sessions` i `devices` (adresy IP i urządzenia), ustawienia konta, rozliczenia, rodzina, vault.
+**Nie działa z tokenem:** `file-requests`, `shareable-links` (lista), `calendar/calendars`, `mail/accounts` (404); `file-entries/{id}/restrictions` (403); `albums` (brak odpowiedzi w 15 s).
+Pozostałe trasy z JS (w tym zapisy e-podpisu, tablic i projektów) nie były próbowane.
+`user/space-usage` podaje bajty.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { createClient } from '../src/http/client.ts';
+import { EXTRA } from '../src/registry/extra.ts';
 import { EXCLUDED, OPERATIONS } from '../src/registry/ops.ts';
 import { findOperations } from '../src/registry/search.ts';
 import { hasNameMatch } from '../src/recipes/workspaces.ts';
@@ -38,7 +39,7 @@ test('the example of every operation goes out with the right method, path, query
     assert.equal(url.pathname, `/api/v1${expectedPath}`, op.id);
     const given = (shape = {}) => Object.fromEntries(Object.entries(op.example).filter(([key]) => key in shape));
     assert.deepEqual(Object.fromEntries(url.searchParams), Object.fromEntries(Object.entries(given(op.inQuery)).map(([key, value]) => [key, String(value)])), op.id);
-    assert.deepEqual(request.body ? JSON.parse(request.body) : {}, { ...given(op.inBody), ...op.fixed }, op.id);
+    assert.deepEqual(request.body ? JSON.parse(request.body) : {}, { ...Object.fromEntries(Object.keys(given(op.inBody)).map((key) => [key, params[key]])), ...op.fixed }, op.id);
   }
 });
 
@@ -63,7 +64,8 @@ test('drime_find understands English and Polish', () => {
     'przywróć z kosza': 'files.restore', 'zmień nazwę pliku': 'files.update', 'rename file': 'files.update', 'przenieś plik': 'files.move',
     'nowy folder': 'folders.create', 'create folder': 'folders.create', 'szukaj pliku': 'files.list', 'find file': 'files.list',
     'wolne miejsce': 'account.space', 'rozpakuj zip': 'files.extract', 'lista przestrzeni': 'workspaces.list', 'skopiuj plik': 'files.copy',
-    'kto otworzył plik': 'tracking.stats', 'nowa notatka': 'notes.create', 'usuń link': 'links.delete', 'wersje pliku': 'files.backups',
+    'kto otworzył plik': 'tracking.stats', 'nowa notatka': 'notes.create', 'usuń link': 'links.delete', 'wersje pliku': 'versions.list', 'przywróć poprzednią wersję': 'versions.revert',
+    'dodaj komentarz': 'comments.add', 'dodaj tag': 'tags.add', 'usuń notatkę': 'notes.trash', 'największe pliki': 'files.largest', 'rozmiar folderu': 'folders.usage', 'ostatnie pliki': 'files.recent',
   };
   const wrong = Object.entries(expected).filter(([query, id]) => findOperations(query)[0]?.id !== id).map(([query, id]) => `${query}: ${findOperations(query, 3).map((op) => op.id)} instead of ${id}`);
   assert.deepEqual(wrong, []);
@@ -111,10 +113,13 @@ test('contract: every documented route is offered or excluded with a reason, wit
       });
     }
   }
-  const offered = new Set(OPERATIONS.map((op) => `${op.method} ${op.path}`));
+  // When Drime documents one of these, it moves to ops.ts.
+  assert.deepEqual(EXTRA.filter((op) => documented.has(`${op.method} ${op.path}`)).map((op) => op.id), []);
+  const official = OPERATIONS.filter((op) => !EXTRA.includes(op));
+  const offered = new Set(official.map((op) => `${op.method} ${op.path}`));
   assert.deepEqual([...documented.keys()].filter((route) => !offered.has(route) && !(route in EXCLUDED)), [], 'new routes');
   assert.deepEqual([...offered, ...Object.keys(EXCLUDED)].filter((route) => !documented.has(route)), [], 'routes that no longer exist');
-  for (const op of OPERATIONS) {
+  for (const op of official) {
     const route = `${op.method} ${op.path}`;
     const { names, required } = documented.get(route)!;
     const ours = [op.inPath, op.inQuery, op.inBody, op.fixed].flatMap((shape) => Object.keys(shape ?? {}));

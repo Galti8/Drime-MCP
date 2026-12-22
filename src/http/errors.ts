@@ -40,7 +40,7 @@ const HINTS: Record<ErrorCode, string> = {
   CONFLICT: 'The name is taken. Ask the user what to do: another name, or keep the existing one.',
   LOCAL_EXISTS: 'A local file with this name exists. Set overwrite: true only if the user agrees, or use another name.',
   LOCAL_ERROR: 'The local file or folder could not be used. Tell the user.',
-  DECLINED: 'The user said no. Nothing was changed; do not ask again unless they bring it up.',
+  DECLINED: 'Nobody said yes: the user refused, or this client could not show them the question. Nothing was changed. Say that; do not repeat the call unless they ask for it again.',
 };
 
 export class DrimeError extends Error {

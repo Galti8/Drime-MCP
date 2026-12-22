@@ -1,0 +1,99 @@
+# drime-mcp
+
+[English version](README.md)
+
+Nieoficjalny serwer [MCP](https://modelcontextprotocol.io) dla dysku [Drime](https://drime.cloud). Dzięki niemu Claude Code, Claude Desktop i OpenCode mogą pracować
+na Twoich plikach: szukać, wysyłać, pobierać, przenosić, kopiować, udostępniać, tagować, komentować i przywracać. Drime nie tworzy ani nie wspiera tego projektu.
+
+- **Sprawdza swoją pracę.** Po każdej zmianie odczytuje dane z Drime i mówi agentowi, czy naprawdę się udało. Gdy Drime nie daje takiej możliwości, mówi to wprost.
+- **Pyta, zanim coś zniszczy.** Usuwanie to przeniesienie do kosza. Usunięcie na zawsze wymaga Twojej zgody.
+- **Nie zastępuje plików po cichu.** Gdy nazwa jest zajęta, zatrzymuje się i pyta.
+- **Token nie trafia do czatu.** Leży w sejfie systemowym, nie w pliku konfiguracji.
+
+## Instalacja
+
+Potrzebujesz [Node.js](https://nodejs.org) 22 lub nowszego. Pakietu nie ma jeszcze w npm, więc używaj kopii tego repozytorium.
+
+1. W Drime otwórz **Ustawienia → Developers → API access tokens** i utwórz token tylko dla tego serwera. Daj mu takie uprawnienia, jakie mają mieć agenci; na początek dobre jest *Read Only*.
+2. Wpisz token. Wpisywany tekst jest niewidoczny.
+   - Windows: kliknij dwukrotnie `scripts\setup.cmd`
+   - macOS, Linux: `sh scripts/setup.sh`
+
+   Nigdy nie wklejaj tokenu do rozmowy z agentem.
+3. Na końcu zobaczysz gotowe konfiguracje. Możesz je wypisać ponownie:
+
+```sh
+node dist/index.js config claude-code      # polecenie do uruchomienia w terminalu
+node dist/index.js config claude-desktop   # dopisz do claude_desktop_config.json (Settings → Developer → Edit Config)
+node dist/index.js config opencode         # dopisz do opencode.json
+```
+
+Zacznij nową sesję (w Claude Desktop zamknij i otwórz aplikację) i napisz: *„Sprawdź stan Drime”*.
+
+Sprawdzone z Claude Code i OpenCode 1.18 na Windows. Claude Desktop, macOS i Linux nie były jeszcze sprawdzane.
+
+## Co można powiedzieć
+
+- „Wyślij raport.pdf do /Projekty/2026 i daj link ważny 7 dni.”
+- „Pobierz folder Zdjęcia.” Trafi jako ZIP do systemowego folderu Pobrane.
+- „Od teraz zapisuj pobrane pliki w D:\Praca.” albo „…tylko tym razem.”
+- „Przenieś Zdjęcia do workspace'u Firma.”
+- „Przywróć umowa.docx z kosza.”
+- „Co zajmuje najwięcej miejsca?” · „Co wczoraj zmieniłeś w Drime?”
+
+Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozostałych.
+
+## Narzędzia
+
+| Narzędzie | Co robi |
+|---|---|
+| `drime_status` | połączenie, konto, workspace'y, wolne miejsce, preferencje |
+| `drime_list`, `drime_search`, `drime_info` | przeglądanie |
+| `drime_mkdir`, `drime_upload`, `drime_download` | foldery i pliki w obie strony, także całe foldery |
+| `drime_move`, `drime_copy` | także zmiana nazwy, także między workspace'ami |
+| `drime_delete`, `drime_trash` | kosz, przywracanie, usuwanie na zawsze |
+| `drime_link` | linki publiczne z hasłem, datą końca i blokadą pobierania |
+| `drime_prefs`, `drime_history` | Twoje ustawienia; zmiany zrobione przez serwer w ostatnich 30 dniach |
+| `drime_find`, `drime_describe`, `drime_run` | cała reszta: udostępnianie osobom, tagi, komentarze, wersje, notatki, workspace'y, konwersja, śledzenie |
+
+Część funkcji używa adresów, których Drime nie opisuje w dokumentacji. Każdą sprawdzono na prawdziwym koncie, ale Drime może je zmienić bez uprzedzenia.
+
+## Bezpieczeństwo
+
+Co Cię chroni:
+
+- Plików z tokenami, kluczy SSH, profili przeglądarek i podobnych miejsc nie da się wysłać, cokolwiek usłyszy agent.
+- Tekst z plików jest oznaczany jako dane, żeby agent nie wziął ukrytych w nim poleceń za Twoje. To zmniejsza ryzyko, ale go nie usuwa.
+- Hasła i tokeny są usuwane z odpowiedzi i z historii.
+
+Czego to nie załatwia:
+
+- Na Windows i Linuksie inny program działający na Twoim koncie może odczytać sejf systemowy. Używaj osobnego tokenu z małymi uprawnieniami, a w razie wątpliwości usuń go w Drime.
+- `DRIME_API_TOKEN` działa, ale może go odczytać każdy program. Służy tylko do automatyzacji.
+
+W swoim kliencie nie zezwalaj na stałe na te narzędzia, żeby widzieć każde wywołanie: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
+`drime_run`, `drime_prefs`.
+
+Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/settings.json` (ścieżki dla Windows; na macOS `~/Library/Application Support/drime-mcp`, na Linuksie `~/.config/drime-mcp`):
+
+```json
+{ "permissions": { "deny": ["Read(~/.drime-mcp/**)", "Edit(~/.drime-mcp/**)"] } }
+```
+
+## Ograniczenia
+
+- Jedno wysłanie folderu to najwyżej 5000 plików i folderów. Zawsze powstaje nowy folder, nigdy nie miesza się z istniejącym.
+- Kopie folderów są sprawdzane w pierwszych 50 podfolderach; odpowiedź mówi, gdy to nie było wszystko.
+- Notatki to zwykły tekst: podmiana treści usuwa formatowanie.
+- Sejf Drime (Vault) nie jest obsługiwany.
+
+## Polecenia
+
+`node dist/index.js` oraz `status`, `prefs`, `history`, `doctor` (sprawdza komputer), `logout` (usuwa token). Przy problemach zacznij od `doctor`.
+
+## Rozwój
+
+`npm ci`, `npm run build`, `npm test`. Testy używają atrapy Drime. Skrypty `scripts/test-live*.mjs` zapisują na prawdziwym koncie we własnym folderze i na końcu go usuwają;
+`scripts/eval-agents.mjs` zleca prawdziwemu agentowi codzienne zadania na atrapie. Notatki i decyzje są w [docs/](docs/README.md).
+
+Licencja MIT.

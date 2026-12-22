@@ -31,7 +31,7 @@ const statusSchema = z.object({
     elicitation: z.boolean(),
   }),
   token: z.enum(['keyring', 'file', 'env', 'missing']),
-  account: z.object({ workspaces: z.array(z.object({ id: z.number(), name: z.string() })), space: z.unknown() }).optional(),
+  account: z.object({ workspaces: z.array(z.object({ id: z.number(), name: z.string() })), space: z.object({ usedBytes: z.number().optional(), availableBytes: z.number().optional() }) }).optional(),
   prefs: z.record(z.string(), z.unknown()).optional(),
   warnings: z.array(z.string()),
 });
@@ -70,7 +70,8 @@ export function createServer(): McpServer {
         try {
           const { signal } = ctx.mcpReq;
           const [workspaces, space] = await Promise.all([listWorkspaces(drime, signal), drime.request({ path: '/user/space-usage', signal })]);
-          account = { workspaces, space };
+          const { used, available } = space as { used?: number; available?: number };
+          account = { workspaces, space: { usedBytes: used, availableBytes: available } };
         } catch (error) {
           if (!(error instanceof DrimeError)) throw error;
           warnings.push(`Drime could not be reached with this token: ${error.message} (${error.code})`);

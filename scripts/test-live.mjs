@@ -4,6 +4,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { loadToken } from '../src/config/secrets.ts';
+import { createClient } from '../src/http/client.ts';
 
 if (process.argv[2] !== '--write' || process.argv.length !== 3) {
   console.error('Usage: node scripts/test-live.mjs --write   (writes to your Drime account, then cleans up)');
@@ -14,13 +16,14 @@ const names = async (folder) => (await done('drime_list', { folder, perPage: 200
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const at = (rest) => `/${FOLDER}/${rest}`;
 
+const direct = createClient({ token: loadToken });
 let root;
+const id = {};
 try {
   const made = await call('drime_mkdir', { path: `/${FOLDER}`, workspace: 'personal' });
   if (made.status !== 'done') throw new Error(made.status === 'skipped' ? `${FOLDER} already exists in Drime. Check it and remove it yourself, then run this again.` : JSON.stringify(made));
   root = made.result.folder.id;
 
-  const id = {};
   const text = `zażółć ${randomUUID()}`;
   const big = Buffer.alloc(12 * 1024 * 1024, randomUUID());
   writeFileSync(path.join(local, 'big'), big);
@@ -117,11 +120,64 @@ try {
     const found = await done('drime_search', { query: 'inside.txt', workspace: 'personal' });
     return { found: found.result.items.some(({ name }) => name === 'inside.txt') };
   });
+  await check('tags: add, seen in a listing, remove, delete', async () => {
+    const tag = `drime-mcp-test-${id.a}`;
+    const added = await run('tags.add', { entryIds: [id.a], tags: [tag] });
+    id.tag = added.result.tags.find(({ name }) => name === tag).id;
+    const seen = (await done('drime_list', { folder: root })).result.items.find((item) => item.id === id.a).tags;
+    need(seen?.includes(tag), 'the listing does not show the tag');
+    await run('tags.remove', { entryIds: [id.a], tags: [tag] });
+    await done('drime_run', { id: 'tags.delete', params: { id: id.tag }, confirm: true });
+  });
+  await check('folder colour: set and remove', async () => {
+    await run('folders.setColor', { file: id.b, color: '#ff8800' });
+    await run('folders.setColor', { file: id.b, color: null });
+  });
+  await check('comments: add, reply, change, delete', async () => {
+    const [comment] = (await run('comments.add', { id: id.a, text: 'one' })).result.comment;
+    await run('comments.reply', { id: id.a, commentId: comment.id, text: 'two' });
+    await run('comments.update', { id: comment.id, text: 'three' });
+    await done('drime_run', { id: 'comments.delete', params: { entryId: id.a, id: comment.id }, confirm: true });
+  });
+  await check('versions: name one and go back to it', async () => {
+    // The tools never replace a file, so the second version is sent directly.
+    const form = new FormData();
+    // Without the same type Drime keeps two files of one name instead of a new version.
+    form.append('file', new Blob(['second'], { type: 'text/plain' }), 'c.txt');
+    form.append('parentId', String(root));
+    form.append('workspaceId', '0');
+    const { fileEntry } = await direct.request({ method: 'POST', path: '/uploads', body: form });
+    const [version] = (await run('versions.list', { entryId: fileEntry.id })).result.versions;
+    await run('versions.name', { entryId: fileEntry.id, versionId: version.id, name: 'first' });
+    await run('versions.revert', { versionId: version.id });
+    need((await done('drime_download', { item: fileEntry.id, asText: true })).result.text === text, 'other content');
+  });
+  await check('notes: create, find, rename, new text, trash, restore', async () => {
+    const title = `drime-mcp-test ${id.a}`;
+    id.note = (await run('notes.create', { title, workspaceId: 'personal', content: 'zażółć\n\ndrugi akapit' })).result.note.id;
+    need((await run('notes.search', { q: title })).result.notes.some((note) => note.id === id.note), 'not found by its title');
+    await run('notes.rename', { noteId: id.note, title: `${title} b` });
+    await done('drime_run', { id: 'notes.replaceText', params: { noteId: id.note, content: 'nowa treść' }, confirm: true });
+    need((await run('notes.get', { noteId: id.note })).result.note.text === 'nowa treść', 'other text');
+    await run('notes.trash', { noteId: id.note, workspaceId: 'personal' });
+    await run('notes.restore', { noteId: id.note });
+  });
+  if (!process.env.DRIME_BASE_URL) {
+    await check('overviews answer', async () => {
+      for (const [op, params] of [['files.recent'], ['files.largest'], ['account.usage'], ['files.activity', { entryId: root }], ['folders.usage', { folderId: root }], ['notes.trashed'], ['notes.list']]) await run(op, params);
+    });
+  }
   await check('history has every change', async () => (await done('drime_history', { limit: 200 })).result.items.length);
 } catch (error) {
   console.error(error.message);
   results.push(['run', 'FAILED', error.message, 0]);
 } finally {
+  if (id.note) {
+    await check('cleanup of the note', async () => {
+      await direct.request({ method: 'DELETE', path: `/v1/notes/${id.note}`, query: { workspaceId: 0 } });
+      await direct.request({ method: 'DELETE', path: `/v1/notes/${id.note}/force` });
+    });
+  }
   if (root) {
     await check('cleanup', async () => {
       await done('drime_delete', { items: [root], permanent: true, confirm: true });
