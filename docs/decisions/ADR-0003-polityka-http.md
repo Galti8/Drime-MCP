@@ -15,7 +15,8 @@ chwilowa niespójność listingu po trwałym usunięciu (~1 s) i po przeniesieni
 2. **PUT i DELETE** wysyłane jako `POST` z nadpisaniem metody (wzorzec rclone). Operacja w rejestrze ma pole
    `override: {method, via}`, gdzie `via` = `header` (`X-HTTP-Method-Override`) albo `query` (`?_method=`, np. usunięcie
    workspace). Wartość początkowa dla wszystkich PUT/DELETE: `header`; sonda transportu na żywo (koniec fazy F2 planu)
-   potwierdza albo zmienia ją per trasa przed budową rejestru.
+   potwierdza albo zmienia ją per trasa przed budową rejestru. Wynik 2026-12-22: dla zmiany nazwy działa `header`, `query`
+   i dosłowny PUT; zostaje `header` (dosłowny PUT dawał rclone błąd 520).
 3. **Ponawianie** zależy od idempotencji operacji (pole `idempotent` w rejestrze):
    | Sytuacja | Idempotentna (GET, POST tylko do odczytu, PUT części S3, rename, move) | Nieidempotentna (create folder, upload, duplicate, share) |
    |---|---|---|

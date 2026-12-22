@@ -1,4 +1,4 @@
-const SECRET_KEY = /^(access_?token|tokens?|password|secret|authorization)$/i;
+const SECRET_KEY = /^(.*_tokens?|accessToken|tokens?|password|secret|authorization)$/i;
 
 /** Drops secret fields and blanks out `token` wherever it appears in text (ADR-0007 pt 4). */
 export function redact(value: unknown, token = ''): unknown {

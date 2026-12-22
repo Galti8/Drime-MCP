@@ -47,7 +47,8 @@ async function rename(id, override) {
   return { name: now };
 }
 
-const taken = (await list({ query: FOLDER })).some((entry) => entry.name === FOLDER);
+// A listing, because Drime's search is approximate and may miss an exact name.
+const taken = (await list({})).some((entry) => entry.name === FOLDER);
 if (taken) {
   console.error(`A folder or file named ${FOLDER} already exists in Drime. Check it and remove it yourself, then run this again.`);
   process.exit(1);
@@ -81,7 +82,14 @@ try {
       const first = await upload('same.txt', 'first');
       const second = await upload('same.txt', 'second');
       const names = (await list({ parentIds: root })).map((entry) => entry.name).filter((name) => name.startsWith('same'));
-      return { sameId: first.id === second.id, secondName: second.name, listed: names };
+      const old = await model(first.id).then((entry) => (entry.deleted_at ? 'in trash' : 'still there'), (error) => error.code);
+      const { user } = await client.request({ path: '/users/me' });
+      return {
+        sameId: first.id === second.id, secondName: second.name, listed: names, firstFile: old,
+        firstInTrashList: (await list({ deletedOnly: 1 })).some((entry) => entry.id === first.id),
+        content: await (await client.download({ path: `/file-entries/${second.id}`, query: ws })).text(),
+        fileVersioning: user.file_versioning_enabled,
+      };
     });
     await check('move to trash', async () => {
       await post('/file-entries/delete', { entryIds: [file.id], deleteForever: false });

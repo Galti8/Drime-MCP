@@ -133,6 +133,7 @@ test('live probe against a fake Drime: everything passes and only its own entrie
     const route = pathname.replace('/api/v1', '');
     const id = Number(route.match(/^\/file-entries\/(\d+)/)?.[1]);
     const missing = { status: 404, json: { message: 'No query results' } };
+    if (route === '/users/me') return { json: { user: { file_versioning_enabled: false } } };
     if (route === '/folders') return { json: { folder: add(JSON.parse(body).name, null) } };
     if (route === '/uploads') return { json: { fileEntry: add(body.match(/filename="([^"]+)"/)![1]!, Number(body.match(/name="parentId"\s+(\d+)/)![1])) } };
     if (route === '/drive/file-entries') {

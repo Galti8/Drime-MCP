@@ -69,6 +69,8 @@
 - Zmiany względem planu: `journal` chroniony tak jak `localAccess`; ścieżki sieciowe odrzucane (ADR-0004);
   `DRIME_BASE_URL` przyjmuje tylko 127.0.0.1.
 - Guard sprawdza pojedyncze ścieżki: wysyłanie folderu (F4) musi sprawdzać każdy plik osobno. Nie wykrywa twardych dowiązań.
-- `scripts/probe-live.mjs --transport` napisana i sprawdzona na atrapie; **na prawdziwym koncie nieuruchomiona**.
+- `scripts/probe-live.mjs --transport` napisana i sprawdzona na atrapie.
 - Prawdziwy sejf Windows sprawdzony przez `doctor` i `status`. Testy: 72/72 (Windows; macOS i Linux dopiero w CI).
-- **Następny krok:** sonda transportu za zgodą użytkownika, wynik do research/12, potem F3.
+- Sonda uruchomiona później tego samego dnia za zgodą użytkownika: wszystko działa, ale upload na zajętą nazwę po cichu
+  zastępuje plik (research/12, plan §3.10). Redakcja rozszerzona o `*_token`.
+- **Następny krok:** F3.

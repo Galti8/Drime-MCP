@@ -106,7 +106,7 @@ test('no token: AUTH_MISSING without any request', async (t) => {
 
 test('the token and secret fields never come back, in results, errors or stderr', async (t) => {
   const logged = t.mock.method(console, 'error', () => {});
-  const ok = await setup(t, { json: { user: { email: 'a@b.c', access_token: TOKEN, tokens: [{ id: 1 }], note: `x ${TOKEN} y` } } });
+  const ok = await setup(t, { json: { user: { email: 'a@b.c', access_token: TOKEN, tokens: [{ id: 1 }], editor_token: 'e', preview_link_token: 'p', note: `x ${TOKEN} y` } } });
   assert.deepEqual(await ok.client.request({ path: '/users/me' }), { user: { email: 'a@b.c', note: 'x [redacted] y' } });
 
   const bad = await setup(t, { status: 422, json: { message: `bad ${TOKEN}`, errors: { a: [TOKEN] } } });

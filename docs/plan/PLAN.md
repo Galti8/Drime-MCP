@@ -276,6 +276,8 @@ Format (w kopercie, `status: failed`): `{"code": "...", "http": 403, "drime": "<
 1. Źródło: localPath (guard; plik; rozmiar) | text | base64 (≤ 4 MB po dekodowaniu); text/base64 bez `name` → BAD_INPUT
 2. Cel: destination ?? prefs.uploadFolder ?? '/'; rozwiązanie do folderu (parentId; root = brak parentId); name = name ?? basename(localPath)
 3. Nazwa: ≤ 255 bajtów UTF-8, bez '/' i '\', bez znaków sterujących, bez spacji na końcach
+   Upload na zajętą nazwę **po cichu zastępuje plik** (stare id znika, nie ma go w koszu; research/12), więc kolizję
+   sprawdza zawsze serwer MCP przez listing folderu docelowego przed wysłaniem.
 4. Kolizja (onConflict ?? prefs.onConflict ?? 'fail'): fail → CONFLICT | skip → istniejący wpis, status skipped |
    rename → POST /entry/getAvailableName. (`replace` poza v1: §7)
 5. size ≤ 5 MiB: POST /uploads (multipart/form-data: file, parentId, relativePath = name, workspaceId), bez automatycznego ponawiania
@@ -526,5 +528,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | Git, czyszczenie danych osobowych | zrobione | 2026-12-14 |
 | F0 | zrobione (Claude Code sprawdzony 2026-12-22; Claude Desktop zostaje do F7) | 2026-12-14 |
 | F1 | zrobione | 2026-12-22 |
-| F2 | kod gotowy; zostaje na żywo: sonda transportu (zapis na koncie, za zgodą) i ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
+| F2 | zrobione; sonda transportu na żywo w research/12; zostaje ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
 | F3–F9 | nie rozpoczęte | — |
