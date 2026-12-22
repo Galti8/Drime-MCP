@@ -25,6 +25,7 @@ export interface FakeEntry {
   content: string;
   color?: string | null;
   tags?: { id: number; name: string }[];
+  users?: { id: number; display_name: string; email: string; owns_entry: boolean }[];
 }
 
 /** A small Drime that remembers changes and copies the oddities seen on the real one (docs/research/12). */
@@ -34,7 +35,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -195,6 +196,7 @@ export async function fakeDrime(t: TestContext) {
         if (!which && method === 'GET') return { json: { notes: [...notes.values()].filter((note) => !note.deleted_at && note.workspace_id === Number(searchParams.get('workspaceId'))) } };
         const note = which ? notes.get(which) : { id: randomUUID(), workspace_id: json.workspaceId, plain_text: '', content_json: '[]', deleted_at: null };
         if (!note) return missing;
+        if (trouble.pageUnread && verb === 'GET' && note.updated_at !== trouble.unreadAfter) return { status: 503 };
         const old = action.match(/^versions\/?([^/]*)\/?(.*)$/);
         const versions = (note.versions ??= []);
         if (old && !old[1]) return { json: { versions: versions.map(({ id }: any) => ({ id })) } };
@@ -234,9 +236,10 @@ export async function fakeDrime(t: TestContext) {
       if (route.endsWith('/shareable-link')) {
         if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, hash: 'linkhash', ...linkSettings(json, {}) });
         if (verb === 'PUT') Object.assign(links.get(id)!, linkSettings(json, links.get(id)!));
-        if (verb === 'DELETE') return links.delete(id), ok;
+        if (verb === 'DELETE') return links.delete(id) ? ok : missing;
         return links.has(id) ? { json: { link: links.get(id) } } : missing;
       }
+      if (route.endsWith('/unshare')) return (entry.users = trouble.keepsAccess ? entry.users : entry.users?.filter((user) => user.id !== json.userId)), ok;
       if (route.endsWith('/verify-integrity')) {
         entry.file_hash = json.sha256.toLowerCase();
         return { json: { verified: true, serverHash: entry.file_hash } };

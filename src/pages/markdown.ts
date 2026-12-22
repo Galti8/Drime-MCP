@@ -33,17 +33,36 @@ export const plain = (items: Inline[]): string => items.map((item) => item.text 
 
 // ---------- blocks to text
 
+const DEFAULTS = new Set<unknown>([undefined, null, '', 'default', 'left', false]);
+const styleKey = (styles: Styles | undefined) => JSON.stringify(Object.entries(styles ?? {}).filter(([, value]) => !DEFAULTS.has(value)).sort());
+
 const ATTRS = /(?<!\\) ?\{((?:(?:color|bg|align)=[a-z]+ ?)+)\}$/;
 function attrs(props: Record<string, any>, names = { color: 'textColor', bg: 'backgroundColor', align: 'textAlignment' }): string {
   const found = Object.entries(names).filter(([, prop]) => props[prop] && !['default', 'left'].includes(props[prop])).map(([name, prop]) => `${name}=${props[prop]}`);
   return found.length ? ` {${found.join(' ')}}` : '';
 }
 const CALLOUT_ATTRS = { color: 'fgColor', bg: 'bgColor', align: 'none' };
-const escape = (text: string) => text.replace(/[\\`*_~[\]<>|&{]/g, '\\$&').replaceAll('\n', '<br>');
+const escape = (text: string) =>
+  text.replace(/[\\`*_~[\]<>|&{]|^!|!$/g, '\\$&')
+    // Plain addresses would come back as links.
+    .replace(/(https?|ftp)(:)(?=\/\/)|(www)(\.)|()(@)/gi, (_all, a = '', b = '', c = '', d = '', _e = '', f = '') => `${a}${b && `\\${b}`}${c}${d && `\\${d}`}${f && `\\${f}`}`)
+    .replaceAll('\n', '<br>');
 /** A line of text that would otherwise start a list, heading or container. */
 const lineStart = (text: string) => text.replace(/^(\s*)([#+=-]|:::)/, '$1\\$2').replace(/^(\s*\d+)([.)])/, '$1\\$2');
 
-function inlineText(items: Inline[], keep: Inline[]): string {
+/** Neighbours with the same look become one piece: `a``b` is not two pieces of code. */
+function joined(items: Inline[]): Inline[] {
+  const out: Inline[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (item.type === 'text' && last?.type === 'text' && styleKey(last.styles) === styleKey(item.styles)) out[out.length - 1] = { ...last, text: last.text + item.text };
+    else out.push(item);
+  }
+  return out;
+}
+
+function inlineText(all: Inline[], keep: Inline[]): string {
+  const items = joined(all);
   let out = '';
   items.forEach((item, index) => {
     if (item.type === 'link') out += `[${inlineText(contentOf(item), keep)}](${/[\s()]/.test(item.href) ? `<${item.href}>` : item.href})`;
@@ -56,7 +75,7 @@ function inlineText(items: Inline[], keep: Inline[]): string {
       const open = /(^|[\s(]|<br>)$/.test(out + before);
       const next = after || plain(items.slice(index + 1, index + 2));
       const stars = open && (next === '' || /^[\s.,;:!?)]/.test(next));
-      let text = code && !/[`\n|]/.test(core) ? `\`${core}\`` : code ? `<code>${escape(core)}</code>` : escape(core);
+      let text = code && !out.endsWith('`') && !/[`\n|]|\[\[/.test(core) ? `\`${core}\`` : code ? `<code>${escape(core)}</code>` : escape(core);
       if (underline) text = `<u>${text}</u>`;
       if (strike) text = `<s>${text}</s>`;
       if (italic) text = `<i>${text}</i>`;
@@ -73,7 +92,7 @@ function placeholder(item: Block, keep: Block[]): string {
   return `[[keep ${keep.push(item)}: ${label.replace(/[^\p{L}\p{N} .,-]/gu, ' ').slice(0, 60).trim()}]]`;
 }
 
-const indent = (text: string, by: string) => text.replaceAll('\n', `\n${by}`).replace(/[^\S\n]+$/gm, '');
+const indent = (text: string, by: string) => text.replace(/\n(?=(\n|$)?)/g, (_line, empty) => `\n${empty === undefined ? by : by.trimEnd()}`);
 const container = (head: string, body: string) => `::: ${head}\n${body ? `${body}\n` : ''}:::`;
 
 function tableText(block: Block, keep: Block[]): string | undefined {
@@ -82,6 +101,7 @@ function tableText(block: Block, keep: Block[]): string | undefined {
   if (headerRows > 1 || headerCols || cells.flat().some((cell: Block) => propsOf(cell).colspan > 1 || propsOf(cell).rowspan > 1)) return undefined;
   const line = (row: Block[]) => `| ${row.map((cell) => inlineText(contentOf(cell), keep) + attrs(propsOf(cell))).join(' | ')} |`;
   const width = cells[0]?.length ?? 1;
+  if (headerRows && !cells[0]?.some((cell: Block) => plain(contentOf(cell)).trim())) cells[0][0] = { ...cells[0][0], content: [{ type: 'text', text: '\n' }] };
   const body = cells.map(line);
   // Markdown tables always have a header; an empty one stands for none.
   if (!headerRows) body.unshift(`|${'  |'.repeat(width)}`);
@@ -92,28 +112,35 @@ function tableText(block: Block, keep: Block[]): string | undefined {
 function blockText(block: Block, keep: Block[], number: number): string {
   const props = propsOf(block);
   const children = childrenOf(block);
-  const inline = () => inlineText(contentOf(block), keep);
+  // Spaces at the start would turn text into code; <br> stands for an empty line.
+  const inline = () => inlineText(contentOf(block), keep).trimStart() || '<br>';
   const below = () => blocksText(children, keep);
+  /** In a box the first paragraphs are its own text, so paragraphs below it have to be marked. */
+  const boxed = () => (children.length ? `\n\n${children[0]!.type === 'paragraph' ? container('children', below()) : below()}` : '');
   const nested = (text: string) => (children.length ? `${text}\n\n${container('children', below())}` : text);
   switch (block.type) {
     case 'paragraph': {
       const text = lineStart(inline());
-      return nested((text || '<br>') + (text ? attrs(props) : ''));
+      return nested(text === '<br>' ? text : text + attrs(props));
     }
     case 'heading': {
-      const text = `${'#'.repeat(props.level ?? 1)} ${inline()}${attrs(props)}`;
+      // A # at the end would be taken for the closing mark of the heading.
+      const text = `${'#'.repeat(props.level ?? 1)} ${inline().replace(/#(\s*)$/, '\\#$1')}${attrs(props)}`;
       return props.isToggleable ? container(`toggle ${text}`, below()) : nested(text);
     }
     case 'toggleListItem': return container(`toggle ${lineStart(inline())}${attrs(props)}`, below());
     case 'bulletListItem': case 'checkListItem': case 'numberedListItem': {
       const mark = block.type === 'numberedListItem' ? `${number}. ` : block.type === 'checkListItem' && props.checked ? '- [x] ' : LISTS[block.type]!;
       const by = ' '.repeat(block.type === 'numberedListItem' ? mark.length : 2);
-      return `${mark}${lineStart(inline())}${attrs(props)}${children.length ? `${/^- /.test(below()) ? '\n' : '\n\n'}${by}${indent(below(), by)}` : ''}`;
+const text = lineStart(inline()) + attrs(props);
+      const under = below();
+      // Only a list may follow without an empty line, and nothing may after <br>.
+      return `${mark}${text}${under ? `${under.startsWith('- ') && !text.startsWith('<br>') ? '\n' : '\n\n'}${by}${indent(under, by)}` : ''}`;
     }
-    case 'quote': return `> ${indent(`${lineStart(inline())}${attrs(props)}${children.length ? `\n\n${below()}` : ''}`, '> ')}`;
+    case 'quote': return `> ${indent(`${lineStart(inline())}${attrs(props)}${boxed()}`, '> ')}`;
     case 'callout': {
       const head = `[!${String(props.variant ?? 'info').toUpperCase()}]${props.emoji ? ` ${props.emoji}` : ''}${attrs(props, CALLOUT_ATTRS)}`;
-      return `> ${indent(`${head}\n${lineStart(inline())}${children.length ? `\n\n${below()}` : ''}`, '> ')}`;
+      return `> ${indent(`${head}\n${lineStart(inline())}${boxed()}`, '> ')}`;
     }
     case 'divider': return '---';
     case 'tableOfContents': return '[[toc]]';
@@ -191,7 +218,7 @@ function readInline(source: string, reader: Reader): Inline[] {
   const walk = (tokens: Token[], base: Styles, target: (text: string, styles: Styles) => void) => {
     const stack: Array<{ tag: string; styles: Styles }> = [];
     for (const token of tokens) {
-      const styles = stack.at(-1)?.styles ?? base;
+      const styles: Styles = Object.assign({}, base, ...stack.map((open) => open.styles));
       if (token.type === 'strong') walk(token.tokens!, { ...styles, bold: true }, target);
       else if (token.type === 'em') walk(token.tokens!, { ...styles, italic: true }, target);
       else if (token.type === 'del') walk(token.tokens!, { ...styles, strike: true }, target);
@@ -208,11 +235,14 @@ function readInline(source: string, reader: Reader): Inline[] {
         const [, closing, tag, rest] = token.raw.match(/^<(\/?)(b|strong|i|em|s|del|u|code|span|br)\b([^>]*)>$/i) ?? [];
         if (!tag) target(token.raw, styles);
         else if (/^br$/i.test(tag)) target('\n', styles);
-        else if (closing) stack.pop();
+        else if (closing) {
+          const open = stack.findLastIndex((one) => one.tag.toLowerCase() === tag.toLowerCase());
+          if (open >= 0) stack.splice(open, 1);
+        }
         else {
           const style: Styles = { b: { bold: true }, strong: { bold: true }, i: { italic: true }, em: { italic: true }, s: { strike: true }, del: { strike: true }, u: { underline: true }, code: { code: true } }[tag.toLowerCase()] ?? {};
           const [text, back] = [rest!.match(/\bcolor="(\w+)"/)?.[1], rest!.match(/\bbg="(\w+)"/)?.[1]];
-          stack.push({ tag, styles: { ...styles, ...style, ...(text ? { textColor: color(text) } : {}), ...(back ? { backgroundColor: color(back) } : {}) } });
+          stack.push({ tag, styles: { ...style, ...(text ? { textColor: color(text) } : {}), ...(back ? { backgroundColor: color(back) } : {}) } });
         }
       } else target('text' in token ? token.text : token.raw, styles);
     }
@@ -233,7 +263,7 @@ function readInline(source: string, reader: Reader): Inline[] {
 
 const withInline = (type: string, source: string, reader: Reader, extra: Block = {}): Block => {
   const { source: text, props } = takeAttrs(source);
-  return { type, props: { ...props, ...extra }, content: readInline(text, reader) };
+  return { type, props: { ...props, ...extra }, content: /^\s*<br ?\/?>\s*$/i.test(text) ? [] : readInline(text, reader) };
 };
 
 /** The paragraphs at the start become the text of a box, the rest goes below it. */
@@ -242,7 +272,7 @@ function box(blocks: Block[]): { content: Inline[]; props: Block; children: Bloc
   const lead = end === -1 ? blocks : blocks.slice(0, end);
   return {
     content: lead.flatMap((block, index) => (index === 0 ? block.content : [{ type: 'text', text: '\n', styles: {} }, ...block.content])),
-    props: lead[0]?.props ?? {}, children: end === -1 ? [] : blocks.slice(end),
+    props: lead[0]?.props ?? {}, children: [...lead.flatMap(childrenOf), ...(end === -1 ? [] : blocks.slice(end))],
   };
 }
 
@@ -264,7 +294,7 @@ function readList(list: Tokens.List, reader: Reader): Block[] {
   return list.items.map((item, index) => {
     const lead = item.tokens.find((token) => token.type !== 'checkbox');
     const lines = item.text.split('\n');
-    let count = lead?.type === 'text' || lead?.type === 'paragraph' ? lead.raw.trimEnd().split('\n').length : 0;
+    let count = ['text', 'paragraph', 'html'].includes(lead?.type ?? '') ? lead!.raw.trimEnd().split('\n').length : 0;
     const inner = lines.slice(0, count).findIndex((line) => line.startsWith(':::'));
     if (inner !== -1) count = inner;
     const type = item.task ? 'checkListItem' : list.ordered ? 'numberedListItem' : 'bulletListItem';
@@ -381,14 +411,13 @@ export function fromMarkdown(markdown: string, keep: Block[] = [], dropKept = fa
 
 // ---------- comparing
 
-const DEFAULTS = new Set<unknown>([undefined, null, '', 'default', 'left', false]);
 function canonInline(items: Inline[]): unknown[] {
   const out: Inline[] = [];
   for (const item of items) {
     if (item.type === 'link') out.push({ type: 'link', href: item.href, content: canonInline(contentOf(item)) });
     else if (item.type !== 'text') out.push(item);
     else {
-      const styles = JSON.stringify(Object.entries(item.styles ?? {}).filter(([, value]) => !DEFAULTS.has(value)).sort());
+      const styles = styleKey(item.styles);
       // The style of a space cannot be seen, so spaces always belong to the text before them.
       const [, space, rest] = item.text.match(/^(\s*)([^]*)$/)!;
       for (const [text, style] of [[space, out.at(-1)?.styles ?? '[]'], [rest, styles]]) {
@@ -405,8 +434,9 @@ function canonInline(items: Inline[]): unknown[] {
 /** Without ids and default values. shortcut: widths of table columns are not compared and not kept; add them to the format when somebody misses them. */
 export function canon(blocks: Block[]): unknown[] {
   return blocks.map((block) => {
-    const props = Object.entries(propsOf(block)).filter(([key, value]) => !DEFAULTS.has(value) && !(key === 'ratio' && value === 1) && !(key === 'language' && value === 'text')).sort();
-    if (block.type === 'paragraph' && !block.content?.length && !childrenOf(block).length) return { type: 'paragraph' };
+    const props = Object.entries(propsOf(block)).filter(([key, value]) => !DEFAULTS.has(value) && !(['ratio', 'start'].includes(key) && value === 1) && !(key === 'language' && value === 'text')).sort();
+    // How an empty line looks cannot be seen.
+    if (block.type === 'paragraph' && !canonInline(contentOf(block)).length) return { type: 'paragraph', children: canon(childrenOf(block)) };
     const { rows, headerRows = 0, headerCols = 0 } = block.type === 'table' ? block.content : {};
     const content = rows
       ? { headerRows: headerRows ?? 0, headerCols: headerCols ?? 0, rows: rows.map((row: Block) => row.cells.map((cell: any) => {

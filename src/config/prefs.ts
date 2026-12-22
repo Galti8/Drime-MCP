@@ -48,7 +48,7 @@ export function readPrefs(): Prefs {
   if (!existsSync(prefsFile())) return { version: 1 };
   let json: unknown;
   try {
-    json = JSON.parse(readFileSync(prefsFile(), 'utf8'));
+    json = JSON.parse(readFileSync(prefsFile(), 'utf8').replace(/^\uFEFF/, '')); // PowerShell and older editors put a mark in front.
   } catch {
     throw new DrimeError('PREFS_BROKEN', `${prefsFile()} is not readable JSON`);
   }

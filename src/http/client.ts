@@ -123,7 +123,7 @@ export function createClient({ token, baseUrl = defaultBaseUrl(), sleep = defaul
         const retry = res.status === 429 || (RETRYABLE.has(res.status) && idempotent);
         if (!retry || last || wait > MAX_WAIT_MS) {
           if (res.status >= 500 && !idempotent) throw new DrimeError('UNCERTAIN', `HTTP ${res.status}`, res.status);
-          throw errorFromResponse(res.status, redact(parseJson(text), secret));
+          throw Object.assign(errorFromResponse(res.status, redact(parseJson(text), secret)), { retried: attempt > 0 });
         }
       } catch (error) {
         if (error instanceof DrimeError) throw error;

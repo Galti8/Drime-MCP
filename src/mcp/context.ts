@@ -57,6 +57,8 @@ const SCHEMA = {
   properties: { confirm: { type: 'boolean' as const, title: 'Confirm', description: 'Allow this operation' } },
   required: ['confirm'],
 };
+/** Questions that wait for an answer: a yes counts only for what the user really saw. */
+const asked = new Set<string>();
 const HUMAN_TIMEOUT_MS = 10 * 60_000;
 
 /**
@@ -68,7 +70,9 @@ export async function confirmWithUser(server: McpServer, ctx: ServerContext, mes
   if (!client.elicitation) return { status: 'unsupported' };
   if (client.era === 'modern') {
     const answer = inputResponse(ctx.mcpReq.inputResponses, KEY);
-    if (answer.kind === 'missing') {
+    // The list is made anew for the second round and may have changed meanwhile: then ask again.
+    if (answer.kind === 'missing' || !asked.delete(message)) {
+      asked.add(message);
       return {
         status: 'pending',
         result: inputRequired({ inputRequests: { [KEY]: inputRequired.elicit({ message, requestedSchema: SCHEMA }) } }),

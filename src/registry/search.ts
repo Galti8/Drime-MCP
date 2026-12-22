@@ -4,7 +4,7 @@ import type { Operation } from './types.ts';
 /** Lower case without accents, so "udostępnij" and "udostepnij" are the same. */
 export const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ł', 'l');
 
-const wordsOf = (text: string) => fold(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1);
+const wordsOf = (text: string) => fold(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1 && word !== 'the');
 const INDEX = OPERATIONS.map((op) => ({ op, words: new Set(wordsOf(`${op.id.replace(/([A-Z])/g, ' $1')} ${op.title} ${op.keywords}`)) }));
 
 /** 3 = same word, 2 = same beginning (Polish endings: "folderu", "folderem"), 0 = unrelated */
@@ -28,3 +28,10 @@ export function findOperations(query: string, limit = 8): Operation[] {
 }
 
 export const getOperation = (id: string): Operation | undefined => OPERATIONS.find((op) => op.id === id);
+
+/** What people ask for and this server cannot do; without a clear no, an agent takes the operation that sounds most like it. */
+const NOT_OFFERED: Array<[RegExp, string]> = [
+  [/\b(vault|sejf\w*)/, 'Drime Vault is not supported: its files are encrypted in the app. The user has to use the Drime app.'],
+  [/\b(member|czlon(ek|k))/, 'Adding, removing or changing members of a workspace is not possible with an API token. The user has to do it in the Drime app. The operations below do something else.'],
+];
+export const notOffered = (query: string): string | undefined => NOT_OFFERED.find(([words]) => words.test(fold(query)))?.[1];

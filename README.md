@@ -75,7 +75,7 @@ What does not:
 In your client, do not allow these tools permanently, so that you see each call: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
 `drime_run`, `drime_prefs`.
 
-To keep Claude Code away from this server's own files, add to `~/.claude/settings.json` (Windows paths; on macOS `~/Library/Application Support/drime-mcp`, on Linux `~/.config/drime-mcp`):
+To keep Claude Code away from this server's own files, add to `~/.claude/settings.json` (Windows paths; on macOS `~/Library/Application Support/drime-mcp`, on Linux both `~/.config/drime-mcp` and `~/.local/state/drime-mcp`):
 
 ```json
 { "permissions": { "deny": ["Read(~/.drime-mcp/**)", "Edit(~/.drime-mcp/**)"] } }
@@ -85,8 +85,9 @@ To keep Claude Code away from this server's own files, add to `~/.claude/setting
 
 - One folder upload takes at most 5000 files and folders. It always makes a new folder and never mixes with an existing one.
 - Copies of folders are checked in the first 50 subfolders; the answer says when that was not everything.
-- Notes are plain text: replacing the text of a note loses its formatting.
-- Drime Vault is not supported.
+- Pages: what Markdown cannot express (databases, mentions, embedded files) is shown as `[[keep n]]` and stays as it is. Pictures and files inside a page cannot be uploaded from disk.
+- Drime Vault and the members of a workspace are not supported.
+- Two sessions that upload a file of the same name to the same folder in the same moment can still replace each other: Drime has no lock.
 
 ## Commands
 

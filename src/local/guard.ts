@@ -13,14 +13,14 @@ export interface LocalAccess {
 /** Credentials, browser profiles, agent transcripts: never read or written (ADR-0004 pt 2). */
 const HOME_DENIED = [
   '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker/config.json', '.npmrc', '.netrc', '_netrc', '.git-credentials',
-  '.password-store', '.local/share/keyrings', '.bash_history', '.zsh_history', '.config/gcloud', '.config/gh', '.config/rclone',
-  '.claude', '.claude.json', '.codex', '.config/opencode', '.local/share/opencode', '.local/state/opencode',
+  '.password-store', '.local/share/keyrings', '.bash_history', '.zsh_history', '.config/gcloud', '.config/gh', '.config/rclone', '.pypirc', '.m2/settings.xml', '.terraform.d',
+  '.claude', '.claude.json', '.codex', '.commandcode', '.gemini', '.cursor', '.config/opencode', '.local/share/opencode', '.local/state/opencode',
 ];
 const DENIED: Partial<Record<NodeJS.Platform, { home?: string[]; roaming?: string[]; local?: string[] }>> = {
   win32: {
     roaming: [
       'Microsoft/Credentials', 'Microsoft/Vault', 'Microsoft/Protect', 'Microsoft/Windows/PowerShell/PSReadLine',
-      'Mozilla', 'Opera Software', 'Claude', 'gcloud', 'GitHub CLI', 'rclone',
+      'Mozilla', 'Opera Software', 'Claude', 'gcloud', 'GitHub CLI', 'rclone', 'gnupg', 'Thunderbird', 'ai.opencode.desktop',
     ],
     local: [
       'Packages', 'Microsoft/Credentials', 'Microsoft/Vault', 'Google/Chrome', 'Microsoft/Edge', 'BraveSoftware', 'Chromium', 'Vivaldi', 'Mozilla',
@@ -28,7 +28,7 @@ const DENIED: Partial<Record<NodeJS.Platform, { home?: string[]; roaming?: strin
   },
   darwin: {
     home: [
-      'Library/Keychains', 'Library/Safari', 'Library/Cookies',
+      'Library/Keychains', 'Library/Thunderbird', 'Library/Safari', 'Library/Cookies',
       ...['Google/Chrome', 'Microsoft Edge', 'BraveSoftware', 'Chromium', 'Vivaldi', 'Firefox', 'com.operasoftware.Opera', 'Claude'].map(
         (name) => `Library/Application Support/${name}`,
       ),
@@ -36,7 +36,7 @@ const DENIED: Partial<Record<NodeJS.Platform, { home?: string[]; roaming?: strin
   },
   linux: {
     home: [
-      '.mozilla', '.config/google-chrome', '.config/chromium', '.config/microsoft-edge', '.config/BraveSoftware', '.config/vivaldi',
+      '.mozilla', '.thunderbird', '.config/google-chrome', '.config/chromium', '.config/microsoft-edge', '.config/BraveSoftware', '.config/vivaldi',
       '.config/opera', 'snap/firefox', 'snap/chromium', '.var/app',
     ],
   },
@@ -45,12 +45,16 @@ const DENIED: Partial<Record<NodeJS.Platform, { home?: string[]; roaming?: strin
 const HOME_NO_WRITE = [
   '.bashrc', '.bash_profile', '.bash_login', '.profile', '.zshrc', '.zshenv', '.zprofile', '.zlogin',
   'Library/LaunchAgents', '.config/systemd/user', '.config/autostart', '.config/fish',
+  '.gitconfig', '.config/git', '.local/bin', '.cargo/bin', 'bin',
 ];
 const STARTUP = 'Microsoft/Windows/Start Menu/Programs/Startup';
 
-const SECRET_NAME = /^\.env|\.(pem|key|kdbx)$|^id_(rsa|dsa|ecdsa|ed25519)/i;
+const SECRET_NAME = /^\.env|\.(env|pem|key|kdbx|pfx|p12|ppk|jks)$|^id_(rsa|dsa|ecdsa|ed25519)/i;
 /** PowerShell profiles; matched by name because Documents can be moved anywhere. */
 const PROFILE_NAME = /profile\.ps1$/i;
+
+/** PowerShell modules load, and git hooks run, without being asked. */
+const RUNS_INSIDE = /[\\/]((windows)?powershell[\\/](modules|scripts)|\.git)[\\/]/i;
 
 const WINDOWS = process.platform === 'win32';
 const CASE_BLIND = WINDOWS || process.platform === 'darwin';
@@ -70,6 +74,8 @@ function deniedPlaces(mode: 'read' | 'write'): string[] {
   ];
   if (mode === 'write') {
     places.push(...under(home, HOME_NO_WRITE));
+    // Programs in these are found by name from every terminal.
+    if (WINDOWS) places.push(path.join(local, 'Microsoft', 'WindowsApps'), path.join(roaming, 'npm'));
     if (WINDOWS) places.push(path.join(roaming, STARTUP), path.join(process.env.ProgramData || 'C:\\ProgramData', STARTUP));
   }
   return places;
@@ -126,7 +132,7 @@ export function checkLocalPath(input: string, mode: 'read' | 'write', access?: L
   const real = resolveReal(plain);
   const both = [plain, real];
 
-  const secretName = (file: string) => SECRET_NAME.test(path.basename(file)) || (mode === 'write' && PROFILE_NAME.test(path.basename(file)));
+  const secretName = (file: string) => SECRET_NAME.test(path.basename(file)) || (mode === 'write' && (PROFILE_NAME.test(path.basename(file)) || RUNS_INSIDE.test(file)));
   if (both.some(secretName)) throw deny('Files with this name usually hold secrets or run by themselves');
   const denied = [...deniedPlaces(mode), ...(access?.denyExtra ?? [])].flatMap(variants);
   if (both.some((file) => denied.some((folder) => isInside(file, folder)))) {

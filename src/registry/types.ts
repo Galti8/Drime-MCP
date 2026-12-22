@@ -47,7 +47,7 @@ export interface Operation {
   verify?: Verify | { none: string };
   /** How long Drime may need until reads show the change. */
   settleMs?: number;
-  /** Needed for destructive ones: what would be lost, one line each. Throws when the operation makes no sense. */
+  /** Makes the user approve the operation first. Needed for destructive ones: what would be lost, one line each. Throws when the operation makes no sense. */
   preview?: (ctx: OpContext) => Promise<string[]>;
   /** The answer is a page of items. */
   page?: boolean;

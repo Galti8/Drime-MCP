@@ -32,7 +32,12 @@ async function scan(top: string): Promise<{ dirs: string[]; files: LocalFile[]; 
   const files: LocalFile[] = [];
   const skipped: string[] = [];
   for (const dir of dirs) {
-    for (const item of await readdir(path.join(top, dir), { withFileTypes: true })) {
+    const items = await readdir(path.join(top, dir), { withFileTypes: true }).catch((error) => {
+      if (dir === '') throw new DrimeError('LOCAL_ERROR', `The folder cannot be read (${error.code})`);
+      skipped.push(`${dir}/: cannot be read (${error.code})`);
+      return [];
+    });
+    for (const item of items) {
       const relative = dir ? `${dir}/${item.name}` : item.name;
       const local = path.join(top, relative);
       if (!item.isFile() && !item.isDirectory()) {

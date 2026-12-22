@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { Entry } from '@napi-rs/keyring';
 import { writeFileAtomic } from './atomic.ts';
 import { dirs } from './dirs.ts';
 
@@ -10,8 +10,11 @@ export interface Secret {
   source: Store | 'env';
 }
 
-// Functions, because creating an entry can fail on a system without a keyring.
-const entry = (account = 'default') => new Entry('drime-mcp', account);
+/** Loaded only when needed: on a system it was not built for, the file has to work without it. */
+const entry = (account = 'default') => {
+  const { Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as typeof import('@napi-rs/keyring');
+  return new Entry('drime-mcp', account);
+};
 const secretFile = () => path.join(dirs().config, 'secret');
 /** Tests and CI must never touch the user's real credential store. */
 const fileOnly = () => process.env.DRIME_MCP_SECRET_BACKEND === 'file';

@@ -50,6 +50,8 @@ export class DrimeError extends Error {
   readonly fields: unknown;
   /** What the model should do now, when that is more specific than the hint of the code. */
   next?: string;
+  /** The request was sent before and got no clear answer, so an earlier try may have worked. */
+  retried?: boolean;
 
   constructor(code: ErrorCode, message: string, http?: number, fields?: unknown) {
     super(message);

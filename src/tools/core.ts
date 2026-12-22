@@ -7,7 +7,7 @@ import { download } from '../recipes/download.ts';
 import { expandPlace, listFolder, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
 import { checkName, upload } from '../recipes/upload.ts';
 import { findWorkspace, workspaceName } from '../recipes/workspaces.ts';
-import { describeEntry } from '../registry/fields.ts';
+import { describeLoss, sharingOf } from '../registry/ops.ts';
 import { fold, getOperation } from '../registry/search.ts';
 import type { Params } from '../registry/types.ts';
 import { respond, type Envelope } from '../result/envelope.ts';
@@ -95,7 +95,7 @@ async function mkdir(call: Call, input: string, workspace?: number): Promise<Rep
   return { ...(reply as Envelope), result: { ...((reply as Envelope).result as object), created } };
 }
 
-async function move(call: Call, { items: input, destination, newName, workspace, toWorkspace = workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspace?: number; toWorkspace?: number }): Promise<Reply> {
+export async function move(call: Call, { items: input, destination, newName, workspace, toWorkspace = workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspace?: number; toWorkspace?: number }): Promise<Reply> {
   const { client, mcp } = call;
   if (destination === undefined && newName === undefined) throw new DrimeError('BAD_INPUT', 'Give destination, newName or both');
   if (newName !== undefined && input.length > 1) throw new DrimeError('BAD_INPUT', 'newName works for one item at a time');
@@ -121,11 +121,14 @@ async function move(call: Call, { items: input, destination, newName, workspace,
     }
     steps.push(['files.update', { entryId: first.id, name }]);
   }
+  const renamedFirst = steps[0]![0] === 'files.update';
   let reply: Reply | undefined;
   for (const [index, [id, params]] of steps.entries()) {
     try {
       reply = await run(call, id, params, namesIn(items));
     } catch (error) {
+      // Still in the old folder: give it its name back.
+      if (renamedFirst && index === 1) await run(call, 'files.update', { entryId: first.id, name: first.entry.name }).catch(() => {});
       if (index > 0 && error instanceof DrimeError) error.next = `Step ${index + 1} of ${steps.length} (${id}) failed after the earlier ones worked. Look at "${first.entry.name}" with drime_info and its id before doing more.`;
       throw error;
     }
@@ -136,7 +139,7 @@ async function move(call: Call, { items: input, destination, newName, workspace,
   return reply!;
 }
 
-async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number, toWorkspace = workspace): Promise<Reply> {
+export async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number, toWorkspace = workspace): Promise<Reply> {
   const items = await resolveItems(call, input, workspace);
   const target = await resolveFolder(call.client, destination, toWorkspace, call.mcp.mcpReq.signal);
   await requireOneSource(call, items);
@@ -151,11 +154,8 @@ async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boo
   if (!permanent) return run(call, 'files.trash', { entryIds: ids }, namesIn(items));
 
   const lines: string[] = [];
-  for (const { id, isFolder, entry } of items) {
-    const count = isFolder ? ((await client.request({ path: `/folders/${id}/count`, signal: mcp.mcpReq.signal })) as { count?: number }).count : undefined;
-    lines.push(describeEntry(entry) + (isFolder ? `, with everything in it (${count ?? 'unknown number of'} items directly inside)` : ''));
-  }
-  const stop = await approve(call, 'files.deleteForever', 'Delete for good', lines, agreed);
+  for (const { entry } of items) lines.push(await describeLoss({ client, params: {}, signal: mcp.mcpReq.signal }, entry));
+  const stop = await approve(call, 'files.deleteForever', 'Delete for good', lines, ids, agreed);
   if (stop) return stop;
   const outside = items.filter(({ entry }) => !entry.deleted_at).map(({ id }) => id);
   if (outside.length > 0) {
@@ -215,7 +215,9 @@ async function info({ client, mcp }: Call, item: Ref, workspace?: number): Promi
     names.unshift(...path.map(({ name }) => name));
   }
   const count = isFolder ? ((await client.request({ path: `/folders/${entry.id}/count`, signal })) as { count?: number }).count : undefined;
-  return { status: 'done', action: 'info', result: { ...compactEntry(entry), workspace: await workspaceName(client, space, signal), path: `/${names.join('/')}`, description: entry.description ?? undefined, items: count } };
+  const sharing = await sharingOf({ client, params: {}, signal }, entry);
+  return { status: 'done', action: 'info', result: { ...compactEntry(entry), workspace: await workspaceName(client, space, signal), path: `/${names.join('/')}`, description: entry.description ?? undefined, items: count,
+    ...(sharing ? { sharedWith: sharing.people.map(({ id, display_name, email }) => ({ id, name: display_name, email })), hasLink: sharing.hasLink } : {}) } };
 }
 
 export function registerCore(server: McpServer, client: DrimeClient): void {
@@ -247,7 +249,7 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
     {
       title: 'Search Drime by name',
       description:
-        'Finds files and folders by name in one workspace. When nothing fits, "next" tells you to ask the user about the other workspaces; do not search them unasked. ' +
+        'Finds files and folders by name in one workspace. Drime also returns names that are only similar, so compare them. When nothing fits, "next" tells you to ask the user about the other workspaces; do not search them unasked. ' +
         `filter shows only starred, shared, recent or trashed entries.${MORE}`,
       inputSchema: z.object({ query: z.string().min(1), type, filter: z.enum(['starred', 'shared', 'recent', 'trash']).optional(), page, perPage, workspace }),
       annotations: READ,
@@ -261,7 +263,7 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
 
   server.registerTool(
     'drime_info',
-    { title: 'Show a Drime entry', description: `Size, dates, full path and link state of one file or folder. Drime updates the size of a folder late, so call it approximate.${MORE}`, inputSchema: z.object({ item: ref, workspace }), annotations: READ },
+    { title: 'Show a Drime entry', description: `Size, dates, full path, the people with access (sharedWith) and whether there is a public link, of one file or folder. Drime updates the size of a folder late, so call it approximate.${MORE}`, inputSchema: z.object({ item: ref, workspace }), annotations: READ },
     ({ item, workspace }, mcp) => respond('drime_info', async () => info({ server, client, mcp }, item, await space(workspace, mcp))),
   );
 
@@ -359,7 +361,7 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
     'drime_trash',
     {
       title: 'Drime trash',
-      description: `Lists the trash of one workspace, restores entries by id, or empties the trash for good (needs the user's agreement).${MORE}`,
+      description: `Lists the trash of one workspace, restores entries by id, or empties the whole trash, of every workspace, for good (needs the user's agreement).${MORE}`,
       inputSchema: z.object({
         action: z.enum(['list', 'restore', 'empty']),
         ids: z.array(z.number().int().positive()).min(1).max(100).optional().describe('For restore: ids from action "list"'),
@@ -371,6 +373,7 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
       respond('drime_trash', async () => {
         const call = { server, client, mcp };
         if (action === 'list') return run(call, 'files.list', { deletedOnly: true, page, perPage, workspaceId: await space(workspace, mcp) });
+        if (action === 'empty' && workspace !== undefined) throw new DrimeError('BAD_INPUT', 'Drime cannot empty the trash of one workspace only. Leave out "workspace" to empty all of it, or delete chosen entries with drime_delete and permanent');
         if (action === 'empty') return run(call, 'trash.empty', {}, { confirm });
         if (!ids) throw new DrimeError('BAD_INPUT', 'restore needs ids; get them with action "list"');
         return run(call, 'files.restore', { entryIds: ids });

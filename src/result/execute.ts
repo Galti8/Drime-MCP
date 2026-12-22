@@ -69,7 +69,7 @@ function shapeResult(op: Operation, answer: unknown): { result: unknown; items?:
 
 function judge(checks: Check[] | undefined): Pick<Envelope, 'status' | 'verified' | 'next'> {
   if (!checks) {
-    return { status: 'uncertain', verified: { passed: null, note: 'Drime gave no id to check' }, next: 'Look at the current state before repeating this.' };
+    return { status: 'uncertain', verified: { passed: null, note: 'Drime gave nothing to check this with' }, next: 'Look at the current state before repeating this.' };
   }
   const passed = checks.every(({ ok }) => ok);
   if (passed) return { status: 'done', verified: { passed, checks } };
@@ -89,9 +89,9 @@ async function write(op: Operation, ctx: OpContext): Promise<Outcome> {
     answer = await ctx.client.request({ ...buildRequest(op, ctx.params), signal: ctx.signal });
   } catch (error) {
     if (!(error instanceof DrimeError)) throw error;
-    // A repeated delete is refused because the first one worked; the preview proved that the entries existed.
+    // A repeated delete is refused because the first one worked; the preview proved that the entries existed. For others only a retry tells.
     const alreadyGone = op.risk === 'destructive' && error.code === 'INVALID_PARAMS' && /entry ids is invalid/i.test(error.message);
-    if (!verify || !(alreadyGone || error.code === 'UNCERTAIN' || error.code === 'SERVER_ERROR')) throw error;
+    if (!verify || !(alreadyGone || error.code === 'UNCERTAIN' || error.code === 'SERVER_ERROR' || (error.retried && error.code === 'NOT_FOUND'))) throw error;
     unclear = error;
   }
   const { result, warnings } = unclear ? { result: undefined, warnings: [`Drime answered: ${unclear.message}`] } : shapeResult(op, answer);
@@ -110,6 +110,8 @@ async function read(op: Operation, ctx: OpContext, workspace: Chosen | undefined
   const query = ctx.params.query;
   let next: string | undefined;
   if (op.id === 'files.list' && workspace && typeof query === 'string' && !hasNameMatch(items!, query)) {
+    const { page } = result as { page: { current: number; hasMore: boolean } };
+    if (page.hasMore || page.current > 1) return { status: 'done', result, warnings: [...warnings, 'No name on this page contains the searched text.'], next: page.hasMore ? 'Look at the next page before saying that the file is not there.' : undefined };
     if (items!.length > 0) warnings.push('None of these names contains the searched text; Drime only found something similar.');
     next = await askAboutOthers(ctx.client, workspace.id, query, ctx.signal);
   }
@@ -121,16 +123,16 @@ const shown = new Set<string>();
 
 /**
  * Lets the user decide about something that cannot be undone. Returns undefined after a yes, otherwise what the tool has to answer.
- * Without a client that can ask, the model gets a preview and has to come back with confirm: true.
+ * Without a client that can ask, the model gets a preview and has to come back with confirm: true. `target` tells apart entries that look the same.
  */
-export async function approve({ server, mcp }: Call, action: string, title: string, lines: string[], confirm?: boolean): Promise<Reply | undefined> {
+export async function approve({ server, mcp }: Call, action: string, title: string, lines: string[], target: unknown, confirm?: boolean): Promise<Reply | undefined> {
   const more = lines.length > 20 ? `\n... and ${lines.length - 20} more` : '';
   const answer = await confirmWithUser(server, mcp, `${title}? This cannot be undone.\n${lines.slice(0, 20).join('\n')}${more}`);
   if (answer.status === 'pending') return answer.result;
   if (answer.status === 'declined') throw new DrimeError('DECLINED', 'Nothing was changed');
   if (answer.status === 'accepted') return undefined;
   // shortcut: a model can still say yes on its own right after the preview; only a client that asks the user itself rules that out.
-  const preview = JSON.stringify([action, lines]);
+  const preview = JSON.stringify([action, lines, target]);
   if (confirm === true && shown.delete(preview)) return undefined;
   shown.add(preview);
   return {
@@ -163,9 +165,9 @@ export async function execute(call: Call, op: Operation, input: Params, { confir
   const answer = (outcome: Outcome): Envelope => ({ ...outcome, action: op.id, workspace, warnings: outcome.warnings?.length ? outcome.warnings : undefined });
   if (op.risk === 'read') return answer(await read(op, ctx, workspace));
 
-  if (op.risk === 'destructive') {
-    const lines = await op.preview!(ctx);
-    const stop = approved ? undefined : await approve(call, op.id, op.title, lines, confirm);
+  if (op.preview) {
+    const lines = await op.preview(ctx);
+    const stop = approved ? undefined : await approve(call, op.id, op.title, lines, params, confirm);
     if (stop) return stop;
   }
   // The journal is for people, so it holds names; after a deletion they could not be looked up any more.
@@ -176,7 +178,7 @@ export async function execute(call: Call, op: Operation, input: Params, { confir
     record(op.id, target, started, outcome.status, outcome.verified?.passed);
     return answer(outcome);
   } catch (error) {
-    record(op.id, target, started, signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
+    record(op.id, target, started, signal.aborted ? 'uncertain' : error instanceof DrimeError ? error.code : 'error');
     throw error;
   }
 }

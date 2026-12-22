@@ -25,6 +25,7 @@ test('protected places and secret file names are refused', (t) => {
   for (const name of [
     '.ssh', '.ssh/config', 'docs/../.ssh/config', '.claude/projects/x.jsonl', '.config/opencode/opencode.json', '.npmrc',
     'mcp/config/secret', 'mcp/state/history.jsonl', 'docs/.env', 'docs/.env.local', 'docs/id_ed25519', 'docs/id_ed25519.pub', 'docs/server.PEM', 'docs/a.kdbx',
+    'docs/prod.env', 'docs/cert.pfx', 'docs/klucz.ppk', '.commandcode/auth.json', '.pypirc',
   ]) {
     assert.throws(() => checkLocalPath(path.join(home, name), 'read'), denied, name);
     assert.throws(() => checkLocalPath(`${home}/${name}`, 'write'), denied, name);
@@ -45,7 +46,7 @@ test('links cannot lead into a protected place', (t) => {
 
 test('files that run by themselves can be read but not written', (t) => {
   const home = useTempHome(t);
-  for (const name of ['.bashrc', 'docs/Microsoft.PowerShell_profile.ps1']) {
+  for (const name of ['.bashrc', 'docs/Microsoft.PowerShell_profile.ps1', '.gitconfig', 'docs/PowerShell/Modules/A/A.psm1', 'docs/repo/.git/hooks/pre-commit']) {
     assert.ok(checkLocalPath(path.join(home, name), 'read'));
     assert.throws(() => checkLocalPath(path.join(home, name), 'write'), denied, name);
   }

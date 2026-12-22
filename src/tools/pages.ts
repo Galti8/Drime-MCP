@@ -16,10 +16,10 @@ export function registerPages(server: McpServer, client: DrimeClient): void {
     {
       title: 'Read a Drime page',
       description: 'Shows a page ("strona", note) with its whole layout as Markdown, and its icon and cover. Always read a page before changing it. All pages of a workspace: drime_run notes.list.',
-      inputSchema: z.object({ page, workspace }),
+      inputSchema: z.object({ page, offset: z.number().int().nonnegative().optional().describe('For long pages: where to go on, from "next"'), workspace }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    ({ page, workspace }, mcp) => respond('drime_page_read', async () => readPage({ server, client, mcp }, page, await findWorkspace(client, workspace, mcp.mcpReq.signal))),
+    ({ page, offset, workspace }, mcp) => respond('drime_page_read', async () => readPage({ server, client, mcp }, page, await findWorkspace(client, workspace, mcp.mcpReq.signal), offset)),
   );
 
   server.registerTool(

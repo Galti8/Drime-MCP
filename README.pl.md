@@ -75,7 +75,7 @@ Czego to nie załatwia:
 W swoim kliencie nie zezwalaj na stałe na te narzędzia, żeby widzieć każde wywołanie: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
 `drime_run`, `drime_prefs`.
 
-Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/settings.json` (ścieżki dla Windows; na macOS `~/Library/Application Support/drime-mcp`, na Linuksie `~/.config/drime-mcp`):
+Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/settings.json` (ścieżki dla Windows; na macOS `~/Library/Application Support/drime-mcp`, na Linuksie `~/.config/drime-mcp` i `~/.local/state/drime-mcp`):
 
 ```json
 { "permissions": { "deny": ["Read(~/.drime-mcp/**)", "Edit(~/.drime-mcp/**)"] } }
@@ -85,8 +85,9 @@ Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/set
 
 - Jedno wysłanie folderu to najwyżej 5000 plików i folderów. Zawsze powstaje nowy folder, nigdy nie miesza się z istniejącym.
 - Kopie folderów są sprawdzane w pierwszych 50 podfolderach; odpowiedź mówi, gdy to nie było wszystko.
-- Notatki to zwykły tekst: podmiana treści usuwa formatowanie.
-- Sejf Drime (Vault) nie jest obsługiwany.
+- Strony: to, czego nie da się zapisać w Markdownie (bazy danych, wzmianki, osadzone pliki), widać jako `[[keep n]]` i zostaje bez zmian. Obrazów i plików wewnątrz strony nie da się wysłać z dysku.
+- Sejf Drime (Vault) i członkowie workspace'u nie są obsługiwani.
+- Dwie sesje, które w tej samej chwili wysyłają plik o tej samej nazwie do tego samego folderu, nadal mogą go sobie zastąpić: Drime nie ma blokady.
 
 ## Polecenia
 

@@ -14,6 +14,7 @@ import type { Check, OpContext } from '../registry/types.ts';
 import type { Envelope } from '../result/envelope.ts';
 import type { Call } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
+import { inTurn } from '../result/turns.ts';
 import { settle } from '../result/verify.ts';
 import { expandPlace, getEntry, listFolder, nameTaken, resolveFolder, type Entry, type Found, type Ref } from './path.ts';
 import { uploadFolder } from './upload-folder.ts';
@@ -87,7 +88,9 @@ export async function fromFile(localPath: string): Promise<Source> {
       const buffer = new Uint8Array(length);
       let filled = 0;
       while (filled < length) {
-        const { bytesRead } = await handle.read(buffer, filled, length - filled, start + filled);
+        const { bytesRead } = await handle.read(buffer, filled, length - filled, start + filled).catch((error) => {
+          throw new DrimeError('LOCAL_ERROR', `The file cannot be read (${error.code}): ${localPath}`);
+        });
         if (bytesRead === 0) throw new DrimeError('LOCAL_ERROR', 'The file became shorter during the upload');
         filled += bytesRead;
       }
@@ -130,9 +133,12 @@ interface Target {
   signal: AbortSignal;
 }
 
+const changed = () => new DrimeError('LOCAL_ERROR', 'The file changed during the upload, so it was not stored');
+
 async function sendWhole({ client, folder, name, signal }: Target, source: Source): Promise<Entry> {
   const form = new FormData();
   form.set('file', new Blob([await source.read(0, source.size)], { type: mimeOf(name) }), name);
+  if (!(await source.unchanged())) throw changed();
   if (folder.id !== null) form.set('parentId', String(folder.id));
   form.set('relativePath', name);
   form.set('workspaceId', String(folder.workspaceId));
@@ -181,7 +187,9 @@ async function sendParts({ client, folder, name, signal }: Target, source: Sourc
     );
     // The first rejection is the real reason; the rest are only stopped by it.
     await Promise.all(workers).finally(() => Promise.allSettled(workers));
-    if (!(await source.unchanged())) throw new DrimeError('LOCAL_ERROR', 'The file changed during the upload, so it was not stored');
+    if (!(await source.unchanged())) throw changed();
+    // Sending took a while, and Drime would replace a file that got this name meanwhile.
+    if ((await nameTaken(client, folder, name, signal)).taken) throw new DrimeError('CONFLICT', `A file called "${name}" appeared in this folder during the upload, so yours was not stored`);
     parts.sort((a, b) => a.PartNumber - b.PartNumber);
     await post('/s3/multipart/complete', { key, uploadId, parts }, { timeoutMs: 300_000 });
   } catch (error) {
@@ -235,54 +243,56 @@ export async function upload(call: Call, input: UploadInput): Promise<Envelope> 
     const folder = await resolveFolder(client, destination, input.workspace, signal);
     const where = { destination: `${folder.entry?.name ?? 'main folder'}${from}`, workspace: await workspaceName(client, folder.workspaceId, signal) };
 
-    const { taken, names } = await nameTaken(client, folder, name, signal);
-    const onConflict = input.onConflict ?? prefs.onConflict ?? 'fail';
-    const warnings: string[] = [];
-    if (taken && onConflict === 'fail') {
-      throw new DrimeError('CONFLICT', `"${taken.name}" already exists in this folder${source ? '; Drime would replace it' : ''}`, undefined, { existing: compactEntry(taken), onConflict: ['rename', 'skip'] });
-    }
-    if (taken && onConflict === 'skip') {
-      return { status: 'skipped', action: 'upload', result: { ...where, existing: compactEntry(taken) }, warnings: ['An entry with this name already exists, so nothing was sent.'] };
-    }
-    if (taken) {
-      warnings.push(`"${name}" was taken, so the ${source ? 'file' : 'folder'} got a new name.`);
-      name = freeName(name, names);
-    }
-    const full = (input.verify ?? prefs.verify) === 'full';
-    if (!source) return await uploadFolder(call, top!, folder, name, full, where, warnings);
+    return await inTurn(`upload ${folder.workspaceId} ${folder.id} ${fold(name)}`, async () => {
+      const { taken, names } = await nameTaken(client, folder, name, signal);
+      const onConflict = input.onConflict ?? prefs.onConflict ?? 'fail';
+      const warnings: string[] = [];
+      if (taken && onConflict === 'fail') {
+        throw new DrimeError('CONFLICT', `"${taken.name}" already exists in this folder${source ? '; Drime would replace it' : ''}`, undefined, { existing: compactEntry(taken), onConflict: ['rename', 'skip'] });
+      }
+      if (taken && onConflict === 'skip') {
+        return { status: 'skipped', action: 'upload', result: { ...where, existing: compactEntry(taken) }, warnings: ['An entry with this name already exists, so nothing was sent.'] };
+      }
+      if (taken) {
+        warnings.push(`"${name}" was taken, so the ${source ? 'file' : 'folder'} got a new name.`);
+        name = freeName(name, names);
+      }
+      const full = (input.verify ?? prefs.verify) === 'full';
+      if (!source) return await uploadFolder(call, top!, folder, name, full, where, warnings);
 
-    const started = Date.now();
-    const target: Target = { client, folder, name, signal };
-    const journal = (status: string, entry?: Entry, passed?: boolean | null) =>
-      record('upload', { entryId: entry?.id, name, parentId: folder.id, workspaceId: folder.workspaceId, localPath: input.localPath }, started, status, passed);
-    let entry: Entry | undefined;
-    try {
-      const sent = await sendFile(target, source, progressReporter(mcp));
-      entry = sent.entry;
-      if (sent.warning) warnings.push(sent.warning);
-      const { id } = entry;
-      const ctx: OpContext = { client, params: {}, signal };
-      const checks =
-        (await settle(async () => {
-          const now = await getEntry(client, id, signal);
-          return [
-            { check: `size ${now.file_size} = ${source.size}`, ok: now.file_size === source.size },
-            { check: 'folder', ok: (now.parent_id ?? null) === folder.id },
-            { check: `name "${now.name}"`, ok: now.name === name },
-          ];
-        }, ctx, undefined)) ?? [];
-      if (full) checks.push(await compareHash(client, id, await sha256Of(source), signal));
-      const passed = checks.every(({ ok }) => ok);
-      const status = passed ? 'done' : 'partial';
-      journal(status, entry, passed);
-      return {
-        status, action: 'upload', verified: { passed, checks }, result: { ...where, file: compactEntry(entry) }, warnings: warnings.length > 0 ? warnings : undefined,
-        next: passed ? undefined : `"${name}" was sent, but the check does not agree. Look at it before sending it again.`,
-      };
-    } catch (error) {
-      journal(signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error', entry);
-      throw error;
-    }
+      const started = Date.now();
+      const target: Target = { client, folder, name, signal };
+      const journal = (status: string, entry?: Entry, passed?: boolean | null) =>
+        record('upload', { entryId: entry?.id, name, parentId: folder.id, workspaceId: folder.workspaceId, localPath: input.localPath }, started, status, passed);
+      let entry: Entry | undefined;
+      try {
+        const sent = await sendFile(target, source, progressReporter(mcp));
+        entry = sent.entry;
+        if (sent.warning) warnings.push(sent.warning);
+        const { id } = entry;
+        const ctx: OpContext = { client, params: {}, signal };
+        const checks =
+          (await settle(async () => {
+            const now = await getEntry(client, id, signal);
+            return [
+              { check: `size ${now.file_size} = ${source.size}`, ok: now.file_size === source.size },
+              { check: 'folder', ok: (now.parent_id ?? null) === folder.id },
+              { check: `name "${now.name}"`, ok: now.name === name },
+            ];
+          }, ctx, undefined)) ?? [];
+        if (full) checks.push(await compareHash(client, id, await sha256Of(source), signal));
+        const passed = checks.every(({ ok }) => ok);
+        const status = passed ? 'done' : 'partial';
+        journal(status, entry, passed);
+        return {
+          status, action: 'upload', verified: { passed, checks }, result: { ...where, file: compactEntry(entry) }, warnings: warnings.length > 0 ? warnings : undefined,
+          next: passed ? undefined : `"${name}" was sent, but the check does not agree. Look at it before sending it again.`,
+        };
+      } catch (error) {
+        journal(signal.aborted ? (entry ? 'uncertain' : 'cancelled') : error instanceof DrimeError ? error.code : 'error', entry);
+        throw error;
+      }
+    });
   } finally {
     await source?.close();
   }

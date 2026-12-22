@@ -52,9 +52,11 @@ async function ofEntry(client: DrimeClient, entry: number, signal?: AbortSignal)
  */
 export async function chooseWorkspace(client: DrimeClient, params: Params, signal?: AbortSignal): Promise<Chosen> {
   // Moves and copies need the workspace of the destination: with any other Drime reports success and the entry vanishes from both (research/12).
-  if (typeof params.destinationId === 'number') return ofEntry(client, params.destinationId, signal);
+  // The same holds for a folder to list or to put something into.
+  const folder = params.destinationId ?? params.folderId ?? params.parentId;
+  if (typeof folder === 'number') return ofEntry(client, folder, signal);
   if (typeof params.workspaceId === 'number') return { id: params.workspaceId, from: 'params' };
-  const entry = params.entryId ?? (params.entryIds as number[] | undefined)?.[0] ?? params.file_id ?? params.folderId ?? params.parentId;
+  const entry = params.entryId ?? (params.entryIds as number[] | undefined)?.[0] ?? params.file_id;
   if (typeof entry === 'number') return ofEntry(client, entry, signal);
   const preferred = readPrefs().workspaceId;
   return preferred === undefined ? { id: 0, from: 'default' } : { id: preferred, from: 'prefs' };
@@ -65,10 +67,12 @@ export async function requireWorkspace(client: DrimeClient, { id, from }: Chosen
   if (id === 0 || from === 'entry') return;
   const known = await listWorkspaces(client, signal);
   if (known.some((workspace) => workspace.id === id)) return;
-  throw new DrimeError(
+  const error = new DrimeError(
     'BAD_INPUT',
     `The ${from === 'prefs' ? 'preferred workspace (workspaceId)' : 'asked workspace'} does not exist or this token cannot see it. Available: ${known.map(({ name }) => name).join(', ')}`,
   );
+  if (from === 'prefs') error.next = 'Tell the user that the saved default workspace is gone. drime_prefs action "unset", key "workspaceId" goes back to the personal one, or name a workspace in the call.';
+  throw error;
 }
 
 /** Does any of these entries have all the searched words in its name? Drime's search is approximate and always finds something. */

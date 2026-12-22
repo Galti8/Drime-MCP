@@ -29,7 +29,7 @@ const STALL_MS = 60_000;
 /** A name from Drime that is safe as one local file name on every system. */
 export function safeName(name: string): string {
   const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || '_';
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? `_${clean}` : clean;
+  return /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(clean) ? `_${clean}` : clean;
 }
 
 /** The content in pieces; gives up when nothing arrives for a minute. */

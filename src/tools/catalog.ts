@@ -3,16 +3,28 @@ import { z } from 'zod';
 import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { OPERATIONS } from '../registry/ops.ts';
-import { findOperations, getOperation } from '../registry/search.ts';
+import { findOperations, getOperation, notOffered } from '../registry/search.ts';
 import type { Operation } from '../registry/types.ts';
 import { failure, respond } from '../result/envelope.ts';
-import { execute, jsonSchema } from '../result/execute.ts';
+import { findWorkspace } from '../recipes/workspaces.ts';
+import { checkParams, execute, jsonSchema, type Call, type Reply } from '../result/execute.ts';
+import { copy, move } from './core.ts';
 
 function known(id: string): Operation {
   const op = getOperation(id);
   if (op) return op;
   const near = findOperations(id.replace(/([A-Z])/g, ' $1'), 3).map((other) => other.id);
   throw new DrimeError('BAD_INPUT', `There is no operation "${id}". ${near.length > 0 ? `Similar: ${near.join(', ')}. ` : ''}Use drime_find.`);
+}
+
+/** Moves and copies go the way of their own tools, which look for taken names and folders put into themselves. */
+async function runOne(call: Call, id: string, input: Record<string, unknown>, confirm?: boolean): Promise<Reply> {
+  const op = known(id);
+  if (id !== 'files.move' && id !== 'files.copy') return execute(call, op, input, { confirm });
+  const workspaceId = await findWorkspace(call.client, input.workspaceId as string | number | undefined, call.mcp.mcpReq.signal);
+  const { entryIds, destinationId } = checkParams(op, { ...input, workspaceId }) as { entryIds: number[]; destinationId?: number | null };
+  if (id === 'files.move') return move(call, { items: entryIds, destination: destinationId ?? '/', toWorkspace: workspaceId });
+  return destinationId === undefined ? execute(call, op, input) : copy(call, entryIds, destinationId ?? '/', undefined, workspaceId);
 }
 
 export function registerCatalog(server: McpServer, client: DrimeClient): void {
@@ -29,7 +41,8 @@ export function registerCatalog(server: McpServer, client: DrimeClient): void {
     async ({ query, limit }) => {
       const found = findOperations(query, limit);
       const list = (found.length > 0 ? found : OPERATIONS).map(({ id, title, risk }) => ({ id, title, risk }));
-      const text = JSON.stringify(found.length > 0 ? { operations: list } : { note: 'Nothing fits these words. All operations:', operations: list });
+      const missing = notOffered(query);
+      const text = JSON.stringify(missing ? { note: missing, operations: found.length > 0 ? list : [] } : found.length > 0 ? { operations: list } : { note: 'Nothing fits these words. All operations:', operations: list });
       return { content: [{ type: 'text', text }] };
     },
   );
@@ -61,10 +74,10 @@ export function registerCatalog(server: McpServer, client: DrimeClient): void {
       description:
         'Runs one operation from drime_find with the parameters from drime_describe. Look at "ok", "status" and "verified" in the answer, and follow "next". ' +
         'Tell the user names, not ids. workspaceId also takes the name of a workspace; without it the default one is used. When a file is not there, ask the user whether to look in the other workspaces; do not search them unasked. ' +
-        'Operations that cannot be undone show a preview first; set confirm: true only after a new message from the user that agrees to it.',
+        'Operations that cannot be undone, and invitations, show a preview first; set confirm: true only after a new message from the user that agrees to it.',
       inputSchema: z.object({ id: z.string(), params: z.record(z.string(), z.unknown()).optional(), confirm: z.boolean().optional() }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
-    ({ id, params = {}, confirm }, mcp) => respond(id, () => execute({ server, client, mcp }, known(id), params, { confirm })),
+    ({ id, params = {}, confirm }, mcp) => respond(id, () => runOne({ server, client, mcp }, id, params, confirm)),
   );
 }

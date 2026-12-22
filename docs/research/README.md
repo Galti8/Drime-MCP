@@ -20,3 +20,4 @@ Pliki agentów (Haiku/Sonnet) są sprawdzane przez Opus przed użyciem w planie;
 [11-recenzja-researchu.md](11-recenzja-researchu.md).
 | [14](14-recenzja-planu.md) | Recenzje planu przez niezależnych krytyków i decyzje | Opus + minimax-m3, gpt-6-luna | gotowe |
 | [15](15-proba-f0.md) | Faza F0: SDK 2.5 (oba protokoły, `serveStdio`), pomiar klientów | Opus | gotowe |
+| [16](16-audyt.md) | Audyt kodu: Sonnet, DeepSeek, MiniMax i własne próby | Opus + 3 modele | gotowe |

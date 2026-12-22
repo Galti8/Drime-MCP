@@ -19,6 +19,13 @@ const eachEntry =
     return checks;
   };
 
+/** What deleting this entry destroys. */
+export const describeLoss = async ({ client, signal }: OpContext, entry: Entry): Promise<string> => {
+  if (entry.type !== 'folder') return describeEntry(entry);
+  const { count } = (await client.request({ path: `/folders/${entry.id}/count`, signal })) as { count?: number };
+  return `${describeEntry(entry)}, with everything in it (${count ?? 'unknown number of'} items directly inside)`;
+};
+
 const MAX_FOLDERS = 50;
 
 /** Files and bytes in these entries with everything below them; `all` is false when there are too many folders to look into. */
@@ -83,6 +90,13 @@ const starred =
     }
     return ids.map((entry) => ({ check: `${entry} ${wanted ? 'is' : 'is not'} starred`, ok: found.has(entry) === wanted }));
   };
+
+/** Only a listing says who an entry is shared with; undefined when it is not among the first 2000 of its folder. */
+export async function sharingOf({ client, signal }: OpContext, entry: Entry): Promise<{ people: Entry[]; hasLink: boolean } | undefined> {
+  const fetchPage = (page: number) => client.request({ path: '/drive/file-entries', query: { folderId: entry.parent_id ?? undefined, workspaceId: entry.workspace_id ?? 0, perPage: 200, page }, signal });
+  const found = ((await listAll(fetchPage)).items as Entry[]).find((item) => item.id === entry.id);
+  return found && { people: ((found.users ?? []) as Entry[]).filter((user) => !user.owns_entry), hasLink: Boolean(found.shareable_link ?? found.shareable_link_count) };
+}
 
 const PEOPLE = { none: 'Drime returns the current list of people in the result; compare it with what was asked.' };
 /** Drime reads only the digits and ignores the time zone (research/12), so it gets UTC. */
@@ -184,8 +198,8 @@ export const OPERATIONS: Operation[] = [
     ],
   },
   {
-    id: 'files.get', title: 'Show everything about one entry', keywords: 'file details info metadata entry szczegóły informacje plik folder metadane',
-    description: 'All fields of a file or folder. Works for entries of every workspace.',
+    id: 'files.get', title: 'Show everything about one entry', keywords: 'file details info metadata entry has access szczegóły informacje plik folder metadane ma dostęp',
+    description: 'All fields of a file or folder. Works for entries of every workspace. Who has access: drime_info.',
     method: 'GET', path: '/file-entries/{entryId}/model', inPath: { entryId }, scope: 'files.read', risk: 'read', full: true, example: { entryId: 123 },
   },
   {
@@ -252,7 +266,7 @@ export const OPERATIONS: Operation[] = [
       for (const entry of ctx.params.entryIds as number[]) {
         const now = await model(ctx, entry);
         if (!now.deleted_at) throw new DrimeError('BAD_INPUT', `${describeEntry(now)} is not in the trash. Use files.trash first`);
-        lines.push(describeEntry(now));
+        lines.push(await describeLoss(ctx, now));
       }
       return lines;
     },
@@ -274,8 +288,12 @@ export const OPERATIONS: Operation[] = [
     },
     traps: ['Not confirmed: whether it empties the trash of every workspace or only the personal one. The preview lists all of them.'],
     verify: async (ctx) => {
-      const trash = readPage(await ctx.client.request({ path: '/drive/file-entries', query: { deletedOnly: 1, workspaceId: 0, perPage: 1 }, signal: ctx.signal }));
-      return [{ check: 'the personal trash is empty', ok: trash.items.length === 0 }];
+      const checks: Check[] = [];
+      for (const space of [{ id: 0, name: 'personal' }, ...(await workspaces(ctx))]) {
+        const trash = readPage(await ctx.client.request({ path: '/drive/file-entries', query: { deletedOnly: 1, workspaceId: space.id, perPage: 1 }, signal: ctx.signal }));
+        checks.push({ check: `the trash of "${space.name}" is empty`, ok: trash.items.length === 0 });
+      }
+      return checks;
     },
   },
   {
@@ -385,6 +403,8 @@ export const OPERATIONS: Operation[] = [
     description: 'Gives people access by e-mail address. For a link that anybody can open use links.create.',
     method: 'POST', path: '/file-entries/{entryId}/share', inPath: { entryId }, inBody: { emails: z.array(z.email()).min(1), permissions },
     scope: 'sharing.write', risk: 'write', example: { entryId: 123, emails: ['anna@example.com'], permissions: ['view'] }, verify: PEOPLE,
+    // Text hidden in a file could ask for this, and a sent invitation cannot be taken back.
+    preview: async (ctx) => [`${describeEntry(await model(ctx, ctx.params.entryId))}: ${(ctx.params.permissions as string[]).join(', ')} for ${(ctx.params.emails as string[]).join(', ')}`],
   },
   {
     id: 'sharing.setPermissions', title: 'Change what a person may do', keywords: 'permissions access change uprawnienia dostęp zmień osoba udostępnianie',
@@ -393,10 +413,15 @@ export const OPERATIONS: Operation[] = [
     scope: 'sharing.write', risk: 'write', idempotent: true, example: { entryId: 123, userId: 7, permissions: ['view', 'download'] }, verify: PEOPLE,
   },
   {
-    id: 'sharing.remove', title: 'Stop sharing with a person', keywords: 'unshare revoke access cofnij odbierz dostęp przestań udostępniać osoba',
+    id: 'sharing.remove', title: 'Stop sharing with a person', keywords: 'unshare revoke access remove person from file cofnij odbierz dostęp przestań udostępniać usuń osobę z pliku folderu',
     description: 'Takes the access away from one person ("me" = leave something shared with you).',
     method: 'POST', path: '/file-entries/{entryId}/unshare', inPath: { entryId }, inBody: { userId: z.union([id, z.literal('me')]) },
-    scope: 'sharing.write', risk: 'write', idempotent: true, example: { entryId: 123, userId: 7 }, verify: PEOPLE,
+    scope: 'sharing.write', risk: 'write', idempotent: true, example: { entryId: 123, userId: 7 },
+    verify: async (ctx) => {
+      if (ctx.params.userId === 'me') return undefined;
+      const sharing = await sharingOf(ctx, await model(ctx, ctx.params.entryId));
+      return sharing && [{ check: 'the person has no access any more', ok: !sharing.people.some((user) => user.id === ctx.params.userId) }];
+    },
   },
   {
     id: 'links.get', title: 'Show the link of an entry', keywords: 'link url shareable pokaż link udostępniania adres',

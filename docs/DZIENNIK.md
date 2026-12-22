@@ -121,3 +121,9 @@
 - Wyniki: testy lokalne 117/117, na żywo 29/29. Test praktyczny: kopia prawdziwej instrukcji w innym workspace, nowy układ odczytany z powrotem bez różnic, oryginał bez zmian.
 - Testy z DeepSeekiem przez Command Code: zrobione (research/13). Poprawka: `confirm` bez wcześniejszego podglądu nie działa.
 - Wygląd stron w aplikacji ocenia człowiek.
+
+### Audyt (2026-12-22)
+- Trzy modele (Sonnet 5.6, DeepSeek V4 Pro, MiniMax M4) i własne próby; wyniki, odrzucone uwagi i to, co zostaje: [research/16-audyt.md](research/16-audyt.md).
+- Nowe: `src/result/turns.ts` (kolejka zmian tej samej rzeczy), `test/audit.test.ts`, `drime_info` z osobami i linkiem, `offset` w `drime_page_read`.
+- Po poprawkach: testy lokalne 132/132, na żywo 29/29, zadania agenta (Haiku) 18/18.
+- **Następny krok:** ocena wyglądu strony przez użytkownika, Claude Desktop, agent w OpenCode, F9.

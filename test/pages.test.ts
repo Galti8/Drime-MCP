@@ -23,6 +23,14 @@ const page = [
   { type: 'codeBlock', props: { language: 'js' }, content: [T('::: x\n```\n- a')] },
   { type: 'paragraph', content: [T('rodzic')], children: [{ type: 'paragraph', content: [T('dziecko')] }] },
   { type: 'tableOfContents' },
+  // Found by random pages: each of these once lost something.
+  { type: 'paragraph', content: [T('    pisz na a@b.pl, https://a.pl/x albo www.a.pl!'), { type: 'link', href: 'https://a.pl', content: [T('!l')] }] },
+  { type: 'heading', props: { level: 2 }, content: [T('Język C#')] },
+  { type: 'paragraph', content: [T('a', { code: true }), T('b', { code: true }), T('[[keep 1]]', { code: true }), T('c', { code: true, bold: true })] },
+  { type: 'checkListItem', props: { checked: false }, content: [], children: [{ type: 'bulletListItem', content: [] }, { type: 'inlineDatabase', props: { databaseId: 'y' } }] },
+  { type: 'numberedListItem', props: { start: 1, textColor: 'red' }, content: [] },
+  { type: 'quote', content: [T('cytat')], children: [{ type: 'paragraph', content: [T('pod')], children: [{ type: 'codeBlock', props: { language: 'js' }, content: [T('x  \n\ny')] }] }] },
+  { type: 'table', content: { type: 'tableContent', headerRows: 1, rows: [{ cells: [[], []] }, { cells: [[T('1')], []] }] } },
 ];
 
 test('a page survives the way to text and back', () => {
@@ -32,7 +40,7 @@ test('a page survives the way to text and back', () => {
   }
   const { markdown, keep, exact } = toMarkdown(page);
   assert.ok(exact, markdown);
-  assert.deepEqual(keep.map(({ type }) => type), ['mention', 'inlineDatabase']);
+  assert.deepEqual(keep.map(({ type }) => type), ['mention', 'inlineDatabase', 'inlineDatabase']);
   assert.ok(same(fromMarkdown(markdown.replaceAll('\n', '\r\n'), keep), page));
   assert.ok(!same(fromMarkdown(markdown.replace('druga', 'inna'), keep), page));
 });
@@ -95,6 +103,20 @@ test('a page is created, changed, undone and copied to another workspace', async
   const copy = await call('drime_page_copy', { page: 'Instrukcja', workspace: 7, toWorkspace: 'personal' });
   assert.deepEqual([copy.status, copy.result.workspace, copy.result.icon], ['done', 'personal', '📖']);
   assert.equal(note.content_json, before);
+});
+
+test('random pages never lose a word', () => {
+  let seed = 7;
+  const random = (max: number) => ((seed = (seed * 48271) % 2147483647), seed % max);
+  const bits = ['ala', '`k`', '**', '~~', '[a](b)', '![x](y)', '<b>', '[[toc]]', '- ', '1. ', '# ', '> ', '|', ':::', '\\', '\n', ' ', '{color=red}', '&amp;', 'www.a.pl', 'a@b.pl', '```', '!'];
+  const texts = () => Array.from({ length: random(4) }, () => T(Array.from({ length: 1 + random(4) }, () => bits[random(bits.length)]).join(''), [{}, { bold: true }, { code: true }, { italic: true, strike: true }][random(4)]));
+  const kinds = ['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'quote', 'callout', 'toggleListItem', 'checkListItem'];
+  const make = (depth: number): any => ({ type: kinds[random(kinds.length)], props: {}, content: texts(), children: depth ? Array.from({ length: random(3) }, () => make(depth - 1)) : [] });
+  for (let i = 0; i < 3000; i++) {
+    const blocks = [make(2), make(1)];
+    const { markdown, keep } = toMarkdown(blocks);
+    assert.deepEqual(wordsIn(fromMarkdown(markdown, keep)), wordsIn(blocks), markdown);
+  }
 });
 
 test('locked pages, lost changes and pages of the same name are reported', async (t) => {
