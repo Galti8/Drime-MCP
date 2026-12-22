@@ -3,18 +3,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { dirs } from '../src/config/dirs.ts';
 
-test('windows: roaming config, local state', () => {
-  const env = { APPDATA: 'C:\\Users\\Jan O\'Brien\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Jan O\'Brien\\AppData\\Local' };
-  assert.deepEqual(dirs('win32', env, 'C:\\Users\\Jan O\'Brien'), {
-    config: 'C:\\Users\\Jan O\'Brien\\AppData\\Roaming\\drime-mcp',
-    state: 'C:\\Users\\Jan O\'Brien\\AppData\\Local\\drime-mcp',
-  });
-});
-
-test('windows: falls back to the profile folder without APPDATA', () => {
-  assert.deepEqual(dirs('win32', {}, 'C:\\Users\\jan'), {
-    config: 'C:\\Users\\jan\\AppData\\Roaming\\drime-mcp',
-    state: 'C:\\Users\\jan\\AppData\\Local\\drime-mcp',
+test('windows: profile folder, never AppData', () => {
+  const env = { APPDATA: 'X:\\ignored', LOCALAPPDATA: 'X:\\ignored' };
+  assert.deepEqual(dirs('win32', env, "C:\\Users\\Jan O'Brien"), {
+    config: "C:\\Users\\Jan O'Brien\\.drime-mcp",
+    state: "C:\\Users\\Jan O'Brien\\.drime-mcp\\state",
   });
 });
 

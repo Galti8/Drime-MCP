@@ -31,7 +31,9 @@ użytkownika „na bieżąco” (P1) zamiast stałej listy katalogów; zgoda cz�
    - dodatkowo dla zapisu: autostart i pliki startowe powłoki (Windows `…\Start Menu\Programs\Startup`, profile PowerShell,
      `~/.bashrc`, `~/.zshrc`, `~/.profile`, `~/Library/LaunchAgents`, `~/.config/systemd/user`, `~/.config/autostart`).
    Ścieżki sprawdzane po normalizacji i `realpath` (bez ucieczki przez `..` i dowiązania), na Windows bez rozróżniania
-   wielkości liter; odrzucane ścieżki urządzeń (`\\?\`, `\\.\`) i względne.
+   wielkości liter; odrzucane ścieżki urządzeń (`\\?\`, `\\.\`), sieciowe (`\\serwer\…`, bo
+   `\\localhost\c$` omija listę; zasób sieciowy trzeba podłączyć pod literę dysku), z `:` w nazwie, z kropką lub spacją
+   na końcu nazwy i względne. Pełna lista jest w `src/local/guard.ts`.
 3. **Tryb `allowlist`** (opcjonalny, dla ostrożnych): tylko katalogi z listy. `denyExtra` dopisuje własne zakazy
    (tylko zawęża). Lista zakazana z pkt 2 nie ma wyjątków. Zmiana trybu, `allow` i `denyExtra`: wyłącznie z terminala
    (`drime-mcp prefs …`) albo przez elicitation; narzędzie MCP bez elicitation odmawia (chroni przed agentem, który sam

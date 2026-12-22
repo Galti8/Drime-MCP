@@ -1,20 +1,89 @@
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { Entry } from '@napi-rs/keyring';
+import { writeFileAtomic } from './atomic.ts';
+import { dirs } from './dirs.ts';
 
-// One entry in the system credential store (ADR-0007). A function, because creating it can fail without a keyring.
-const entry = () => new Entry('drime-mcp', 'default');
-
-export function saveToken(token: string): void {
-  entry().setPassword(token);
-  if (entry().getPassword() !== token) throw new Error('The credential store did not keep the token');
+export type Store = 'keyring' | 'file';
+export interface Secret {
+  token: string;
+  source: Store | 'env';
 }
 
-/** Credential store first, then DRIME_API_TOKEN (meant for CI only). */
-export function loadToken(): string | undefined {
+// Functions, because creating an entry can fail on a system without a keyring.
+const entry = (account = 'default') => new Entry('drime-mcp', account);
+const secretFile = () => path.join(dirs().config, 'secret');
+/** Tests and CI must never touch the user's real credential store. */
+const fileOnly = () => process.env.DRIME_MCP_SECRET_BACKEND === 'file';
+
+export const defaultStore = (): Store => (fileOnly() ? 'file' : 'keyring');
+
+function readKeyring(): string | undefined {
+  if (fileOnly()) return undefined;
   try {
-    const saved = entry().getPassword();
-    if (saved) return saved;
+    return entry().getPassword() || undefined;
   } catch {
-    // No usable keyring on this system.
+    return undefined; // No usable keyring on this system.
   }
-  return process.env.DRIME_API_TOKEN || undefined;
 }
+
+function readFile(): string | undefined {
+  return existsSync(secretFile()) ? readFileSync(secretFile(), 'utf8').trim() || undefined : undefined;
+}
+
+/** Credential store, then the opt-in file, then DRIME_API_TOKEN, which is meant for CI only (ADR-0007). */
+export function loadSecret(): Secret | undefined {
+  const keyring = readKeyring();
+  if (keyring) return { token: keyring, source: 'keyring' };
+  const file = readFile();
+  if (file) return { token: file, source: 'file' };
+  const env = process.env.DRIME_API_TOKEN;
+  return env ? { token: env, source: 'env' } : undefined;
+}
+
+export const loadToken = (): string | undefined => loadSecret()?.token;
+
+/** Saves in one store and clears the other, so no old copy stays behind or wins the lookup. */
+export function saveToken(token: string, store: Store = defaultStore()): void {
+  if (store === 'file') {
+    writeFileAtomic(secretFile(), token);
+    if (readKeyring()) entry().deletePassword();
+  } else {
+    entry().setPassword(token);
+    if (readKeyring() !== token) throw new Error('The credential store did not keep the token');
+    rmSync(secretFile(), { force: true });
+  }
+}
+
+/** Removes the token everywhere this program keeps it; false when there was none. */
+export function deleteToken(): boolean {
+  const inFile = existsSync(secretFile());
+  rmSync(secretFile(), { force: true });
+  if (fileOnly()) return inFile;
+  try {
+    return entry().deletePassword() || inFile;
+  } catch (error) {
+    // Without a keyring the file was the only copy; otherwise a token may still be there and the user must know.
+    if (inFile) return true;
+    throw error;
+  }
+}
+
+/** Writes, reads and deletes a throw-away entry; returns the reason when the credential store does not work. */
+export function keyringProblem(): string | undefined {
+  try {
+    const probe = entry(`probe-${process.pid}`);
+    probe.setPassword('probe');
+    const kept = probe.getPassword() === 'probe';
+    probe.deletePassword();
+    return kept ? undefined : 'the credential store did not keep a test entry';
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+export const SOURCE_WARNINGS: Record<Secret['source'], string | undefined> = {
+  keyring: undefined,
+  file: 'The token is in a plain file that any program of this user can read.',
+  env: 'The token comes from DRIME_API_TOKEN, which other programs can read; it is meant for CI only.',
+};

@@ -20,14 +20,15 @@ export interface Reply {
   hang?: boolean;
 }
 
-/** Local stand-in for Drime: answers request n with replies[n]; the last reply repeats. */
-export async function mockDrime(t: TestContext, ...replies: Reply[]) {
+/** Local stand-in for Drime: answers request n with replies[n] (the last one repeats), or asks a function. */
+export async function mockDrime(t: TestContext, ...replies: [(seen: Seen) => Reply] | Reply[]) {
   const seen: Seen[] = [];
   const server = createServer(async (req, res) => {
-    const reply = replies[Math.min(seen.length, replies.length - 1)]!;
+    const next = replies[Math.min(seen.length, replies.length - 1)]!;
     seen.push({ method: req.method!, url: req.url!, headers: req.headers, body: '' });
     const index = seen.length - 1;
     seen[index]!.body = await text(req);
+    const reply = typeof next === 'function' ? next(seen[index]!) : next;
     if (reply.drop) return void req.socket.destroy();
     if (reply.hang) return;
     res.writeHead(reply.status ?? 200, reply.headers);

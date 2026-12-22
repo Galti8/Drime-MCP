@@ -10,8 +10,8 @@ export interface DrimeRequest {
   query?: Record<string, string | number | boolean | undefined>;
   /** Plain objects go out as JSON, FormData as multipart. */
   body?: Record<string, unknown> | FormData;
-  /** How PUT/DELETE are disguised as POST; Cloudflare breaks literal PUT (ADR-0003 pt 2). */
-  override?: 'header' | 'query';
+  /** How PUT/DELETE are disguised as POST; Cloudflare breaks literal PUT (ADR-0003 pt 2). `none` sends them as they are. */
+  override?: 'header' | 'query' | 'none';
   /** Safe to repeat after an unclear failure? Defaults to true only for GET. */
   idempotent?: boolean;
   signal?: AbortSignal;
@@ -30,6 +30,15 @@ export interface ClientOptions {
 }
 
 const BASE_URL = 'https://app.drime.cloud/api/v1';
+
+/** DRIME_BASE_URL is for tests: only this computer is accepted, so it cannot send the token elsewhere. */
+function defaultBaseUrl(): string {
+  const url = process.env.DRIME_BASE_URL;
+  if (!url) return BASE_URL;
+  if (new URL(url).hostname !== '127.0.0.1') throw new Error('DRIME_BASE_URL may only point to 127.0.0.1');
+  return url;
+}
+
 const RETRYABLE = new Set([500, 502, 503, 504, 509, 520, 521, 522, 523, 524]);
 const ATTEMPTS = 5;
 const MAX_WAIT_MS = 60_000;
@@ -67,7 +76,7 @@ function retryAfter(headers: Headers): number | undefined {
   return Number.isNaN(ms) ? undefined : Math.max(0, ms);
 }
 
-export function createClient({ token, baseUrl = BASE_URL, sleep = defaultSleep }: ClientOptions) {
+export function createClient({ token, baseUrl = defaultBaseUrl(), sleep = defaultSleep }: ClientOptions) {
   const limiter = createLimiter(sleep);
 
   async function send<T>(req: DrimeRequest, accept: string | undefined, read: (res: Response, secret: string) => Promise<T>): Promise<T> {
@@ -76,7 +85,7 @@ export function createClient({ token, baseUrl = BASE_URL, sleep = defaultSleep }
 
     const method = req.method ?? 'GET';
     const idempotent = req.idempotent ?? method === 'GET';
-    const disguised = method === 'PUT' || method === 'DELETE';
+    const disguised = (method === 'PUT' || method === 'DELETE') && req.override !== 'none';
     const url = new URL(baseUrl + req.path);
     for (const [key, value] of Object.entries(req.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));

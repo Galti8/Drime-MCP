@@ -14,9 +14,11 @@ prostej instalacji, braku danych osobowych w repozytorium i historii, oraz posza
 2. **Katalogi** wyliczane z systemu, nigdy wpisane na stałe:
    | System | Konfiguracja (prefs) | Stan (dziennik, cache) |
    |---|---|---|
-   | Windows | `%APPDATA%\drime-mcp` | `%LOCALAPPDATA%\drime-mcp` |
+   | Windows | `%USERPROFILE%\.drime-mcp` | `%USERPROFILE%\.drime-mcp\state` |
    | macOS | `~/Library/Application Support/drime-mcp` | to samo |
    | Linux | `$XDG_CONFIG_HOME/drime-mcp` (`~/.config`) | `$XDG_STATE_HOME/drime-mcp` (`~/.local/state`) |
+   Windows poza AppData (zmiana 2026-12-22): Claude Desktop ze sklepu dostaje prywatną kopię `%APPDATA%`, więc preferencje
+   nie byłyby wspólne z OpenCode i terminalem.
    Nadpisanie jednym `DRIME_MCP_HOME` (testy, instalacje przenośne).
 3. **Języki**: kod, opisy narzędzi i komunikaty dla modelu po angielsku (publiczność, jakość modeli); słowa kluczowe
    `drime_find` po angielsku i polsku; README po angielsku + `README.pl.md`; dokumentacja projektowa w `docs/` po polsku.

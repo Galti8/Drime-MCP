@@ -526,5 +526,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | Git, czyszczenie danych osobowych | zrobione | 2026-12-14 |
 | F0 | zrobione (Claude Code sprawdzony 2026-12-22; Claude Desktop zostaje do F7) | 2026-12-14 |
 | F1 | zrobione | 2026-12-22 |
-| F2 | częściowo: zapis tokenu w sejfie i `setup --stdin`; brak ukrytego wpisywania, `--store file`, preferencji, guard, sondy transportu | 2026-12-22 |
+| F2 | kod gotowy; zostaje na żywo: sonda transportu (zapis na koncie, za zgodą) i ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
 | F3–F9 | nie rozpoczęte | — |

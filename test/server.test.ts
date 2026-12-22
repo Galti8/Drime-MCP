@@ -21,7 +21,7 @@ for (const era of ['legacy', 'modern'] as const) {
         { capabilities: { elicitation: { form: {} } }, ...(era === 'modern' ? { versionNegotiation: { mode: 'auto' as const } } : {}) },
       );
       await client.connect(
-        new StdioClientTransport({ command: process.execPath, args: [ENTRY], env: { ...process.env, DRIME_MCP_HOME: home } as Record<string, string> }),
+        new StdioClientTransport({ command: process.execPath, args: [ENTRY], env: { ...process.env, DRIME_MCP_HOME: home, DRIME_MCP_SECRET_BACKEND: 'file', DRIME_API_TOKEN: '' } as Record<string, string> }),
       );
       t.after(() => client.close());
 
@@ -36,11 +36,15 @@ for (const era of ['legacy', 'modern'] as const) {
       const out = result.structuredContent as {
         server: { name: string; version: string };
         dirs: { config: string; state: string };
+        token: string;
+        warnings: string[];
         client: { era: string; name?: string; version?: string; elicitation: boolean };
       };
       assert.equal(out.server.name, 'drime-mcp');
       assert.deepEqual(out.dirs, { config: path.join(home, 'config'), state: path.join(home, 'state') });
       assert.deepEqual(out.client, { era, name: 'f0-test', version: '1.2.3', elicitation: true });
+      assert.equal(out.token, 'missing');
+      assert.match(out.warnings.join(), /drime-mcp setup/);
       assert.deepEqual(JSON.parse((result.content as Array<{ text: string }>)[0]!.text), out);
     });
   });
@@ -50,7 +54,7 @@ test('unknown command: exit 2, message on stderr, nothing on stdout', () => {
   const run = spawnSync(process.execPath, [ENTRY, 'bogus'], { encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
-  assert.match(run.stderr, /unknown command "bogus"/);
+  assert.match(run.stderr, /Wrong command/);
 });
 
 test('setup refuses a token typed as an argument and does not echo it', () => {

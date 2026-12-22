@@ -9,7 +9,12 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   | 'UNCERTAIN'
   | 'SERVER_ERROR'
-  | 'HTTP_ERROR';
+  | 'HTTP_ERROR'
+  | 'BAD_INPUT'
+  | 'LOCAL_PATH_DENIED'
+  | 'PREFS_BROKEN'
+  | 'TERMINAL_ONLY'
+  | 'DECLINED';
 
 const HINTS: Record<ErrorCode, string> = {
   AUTH_MISSING: 'No token configured. The user must run `drime-mcp setup` in a terminal; never ask for the token in chat.',
@@ -23,6 +28,11 @@ const HINTS: Record<ErrorCode, string> = {
   UNCERTAIN: 'The change may or may not have happened. Check the current state before repeating it.',
   SERVER_ERROR: 'Drime is not answering correctly right now. Try again later.',
   HTTP_ERROR: 'Unexpected answer from Drime.',
+  BAD_INPUT: 'Fix the arguments and call again.',
+  LOCAL_PATH_DENIED: 'Ask the user for another location. Do not try to reach this one in a different way.',
+  PREFS_BROKEN: 'The user must fix or delete the preferences file; nothing is guessed, because it may restrict file access.',
+  TERMINAL_ONLY: 'Only the user can change this, in a terminal: `drime-mcp prefs set <key> <value>`.',
+  DECLINED: 'The user said no. Nothing was changed; do not ask again unless they bring it up.',
 };
 
 export class DrimeError extends Error {

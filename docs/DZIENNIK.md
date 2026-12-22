@@ -59,3 +59,16 @@
   `/users/me` zwraca `tokens` (metadane tokenów konta, bez wartości), a nie `access_token`; redakcja usuwa oba.
 - Testy: 45/45.
 - **Następny krok:** reszta F2.
+
+### F2 (2026-12-22)
+- `src/cli.ts` (`setup`, `status`, `prefs`, `config`, `doctor`, `logout`), `src/setup.ts` (niewidoczne wpisywanie, 3 próby,
+  opcjonalne preferencje), `src/config/{secrets,prefs,atomic}.ts`, `src/local/guard.ts`, `src/tools/support.ts`
+  (`drime_prefs`), `scripts/setup.{cmd,sh}`. `drime_status` pokazuje źródło tokenu, preferencje i ostrzeżenia.
+- Odkrycie: Claude Desktop ze sklepu (MSIX) ma prywatną kopię `%APPDATA%`. Katalog na Windows zmieniony na
+  `%USERPROFILE%\.drime-mcp` (ADR-0010); `%LOCALAPPDATA%\Packages` na liście zakazanej.
+- Zmiany względem planu: `journal` chroniony tak jak `localAccess`; ścieżki sieciowe odrzucane (ADR-0004);
+  `DRIME_BASE_URL` przyjmuje tylko 127.0.0.1.
+- Guard sprawdza pojedyncze ścieżki: wysyłanie folderu (F4) musi sprawdzać każdy plik osobno. Nie wykrywa twardych dowiązań.
+- `scripts/probe-live.mjs --transport` napisana i sprawdzona na atrapie; **na prawdziwym koncie nieuruchomiona**.
+- Prawdziwy sejf Windows sprawdzony przez `doctor` i `status`. Testy: 72/72 (Windows; macOS i Linux dopiero w CI).
+- **Następny krok:** sonda transportu za zgodą użytkownika, wynik do research/12, potem F3.

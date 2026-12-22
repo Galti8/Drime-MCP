@@ -21,10 +21,9 @@ export function dirs(
     return { config: path.join(base, 'config'), state: path.join(base, 'state') };
   }
   if (platform === 'win32') {
-    const p = path.win32;
-    const roaming = env.APPDATA || p.join(home, 'AppData', 'Roaming');
-    const local = env.LOCALAPPDATA || p.join(home, 'AppData', 'Local');
-    return { config: p.join(roaming, APP), state: p.join(local, APP) };
+    // Not AppData: Store apps such as Claude Desktop get a private copy of it, so clients would not share preferences.
+    const base = path.win32.join(home, `.${APP}`);
+    return { config: base, state: path.win32.join(base, 'state') };
   }
   const p = path.posix;
   if (platform === 'darwin') {
