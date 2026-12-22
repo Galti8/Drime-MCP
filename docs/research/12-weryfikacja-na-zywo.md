@@ -17,7 +17,7 @@ Token użytkownika widzi przestrzeń osobistą (0) i dwa workspace'y.
 | `/file-entry-tags` zwraca `results`, nie `tags` | — |
 | notatki i powiadomienia działają z tokenem użytkownika | operacje zostają |
 
-Przez serwer MCP działają na żywo wszystkie sprawdzone odczyty (22 operacje). Operacje zapisu z rejestru sprawdzono tylko
+Przez serwer MCP sprawdzono na żywo 19 odczytów, wszystkie działają; `files.backups` z `userId` sprawdzono tylko klientem HTTP. Operacje zapisu z rejestru sprawdzono tylko
 na atrapie (poza trasami z sekcji „Transport”); na żywo: F5.
 
 ## Transport (2026-12-22)
