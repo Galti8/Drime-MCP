@@ -6,6 +6,7 @@ import { readPrefs } from '../config/prefs.ts';
 import { MAX_CHARS } from '../format/shape.ts';
 import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
+import { systemDownloads } from '../local/downloads.ts';
 import { checkLocalPath } from '../local/guard.ts';
 import { progressReporter } from '../mcp/progress.ts';
 import type { Envelope } from '../result/envelope.ts';
@@ -93,20 +94,15 @@ async function asText({ client, mcp }: Call, entry: Entry, offset: number): Prom
 }
 
 /** Where the file goes: an existing folder gets the name from Drime, anything else is the full name of the new file. */
-function localTarget(to: string | undefined, name: string): { target: string; from: string } {
+export function localTarget(to: string | undefined, name: string, downloads = systemDownloads): { target: string; from: string } {
   const prefs = readPrefs();
-  const wanted = to === undefined ? prefs.downloadDir : expandPlace(to, 'local');
-  if (wanted === undefined) {
-    const error = new DrimeError('BAD_INPUT', 'No local folder is known');
-    error.next = 'Ask the user where to save the file, then call again with "to". If they want the same folder every time, save it with drime_prefs as downloadDir.';
-    throw error;
-  }
   const check = (place: string) => checkLocalPath(place, 'write', prefs.localAccess);
-  const real = check(wanted);
-  const target = statSync(real, { throwIfNoEntry: false })?.isDirectory() ? check(path.join(real, name)) : real;
-  if (!statSync(path.dirname(target), { throwIfNoEntry: false })?.isDirectory()) throw new DrimeError('LOCAL_ERROR', `The folder does not exist: ${path.dirname(target)}`);
-  if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new DrimeError('LOCAL_EXISTS', `A folder with this name exists: ${target}`);
-  return { target, from: to === undefined ? ' (prefs.downloadDir)' : '' };
+  const isFolder = (place: string) => statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
+  const wanted = check(to === undefined ? (prefs.downloadDir ?? downloads()) : expandPlace(to, 'local'));
+  const target = to === undefined || isFolder(wanted) ? check(path.join(wanted, name)) : wanted;
+  if (!isFolder(path.dirname(target))) throw new DrimeError('LOCAL_ERROR', `The folder does not exist: ${path.dirname(target)}`);
+  if (isFolder(target)) throw new DrimeError('LOCAL_EXISTS', `A folder with this name exists: ${target}`);
+  return { target, from: to !== undefined ? 'this call' : prefs.downloadDir ? 'preference downloadDir' : 'system Downloads folder' };
 }
 
 export async function download(call: Call, input: DownloadInput): Promise<Envelope> {
@@ -157,7 +153,7 @@ export async function download(call: Call, input: DownloadInput): Promise<Envelo
     journal('done', true);
     return {
       status: 'done', action: 'download', verified: { passed: true, checks: [check] },
-      result: { id: entry.id, savedAs: `${target}${from}`, size, sha256: hash.digest('hex'), ...(isFolder ? { filesInZip: count } : {}) },
+      result: { id: entry.id, savedAs: target, folderFrom: from, size, sha256: hash.digest('hex'), ...(isFolder ? { filesInZip: count } : {}) },
     };
   } catch (error) {
     journal(signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');

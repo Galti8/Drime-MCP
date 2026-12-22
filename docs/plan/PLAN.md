@@ -147,7 +147,7 @@ interface Operation {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   override?: { method: 'PUT' | 'DELETE'; via: 'header' | 'query' }; // POST + X-HTTP-Method-Override albo ?_method= (ADR-0003)
-  params: z.ZodObject;           // nazwy dokładnie jak w API (np. link: POST snake_case, PUT camelCase)
+  params: z.ZodObject;           // nazwy dokładnie jak w API (link: camelCase także w POST, wbrew dokumentacji; research/12)
   placement: Record<string, 'path' | 'query' | 'body' | 'form' | 'file'>;
   scope: string;                 // 'files.read' …; '(any)' dla /users/me
   risk: Risk;
@@ -299,8 +299,9 @@ Format (w kopercie, `status: failed`): `{"code": "...", "http": 403, "drime": "<
 ```
 
 ### 3.11 Download (recipes/download.ts)
-- Cel lokalny: `to.localPath` | `to.dir` + nazwa z Drime | `prefs.downloadDir` + nazwa | brak → `BAD_INPUT` z prośbą,
-  by użytkownik wskazał katalog (i propozycją zapamiętania go w `drime_prefs`).
+- Cel lokalny: `to.localPath` | `to.dir` + nazwa z Drime | `prefs.downloadDir` + nazwa | brak → **systemowy folder Pobrane**
+  (decyzja użytkownika, 2026-12-22; `src/local/downloads.ts` pyta system, bo folder bywa przeniesiony na inny dysk).
+  Agent zmienia folder jednorazowo (`to`) albo na stałe (`drime_prefs` → `downloadDir`), zależnie od prośby użytkownika.
 - Plik: `GET /file-entries/{id}` (bez `Accept: application/json`, `response.kind: binary`) strumieniowo do pliku
   tymczasowego obok celu; po utworzeniu pliku tymczasowego i przed zmianą nazwy ponowna kontrola guard na `realpath`
   (ochrona przed podmianą katalogu na dowiązanie); `overwrite=false` i plik istnieje → `LOCAL_EXISTS`.
@@ -379,7 +380,7 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 - **Kroki:** 1) pobranie snapshotów; 2) generator: szkielet 66 operacji; 3) kuracja: id, opisy EN, słowa kluczowe EN+PL, ryzyko,
   idempotencja, `override`, `verify`, poprawki z [research/07](../research/07-docs-vs-openapi.md) (tabela rozstrzygnięć),
   [06](../research/06-rclone-backend.md) i [11](../research/11-recenzja-researchu.md) (override dla PUT; `folderId` jako id;
-  osobne schematy linku dla POST snake_case i PUT camelCase; wymagalność pól wg stron dokumentacji); wykluczenia z powodem
+  link: camelCase w POST i PUT (research/12); wymagalność pól wg stron dokumentacji); wykluczenia z powodem
   (`DELETE /file-entries`, `GET /vault/entries`, `POST /vault/{entryId}`, `GET /track/infos/{id}`; 9 operacji Vault `/vault…`: P4);
   4) `traps.ts`; 5) `drime_find`, `drime_describe`, `drime_run` (przepływ §3.2, koperta, podgląd/elicitation);
   6) szkic macierzy pokrycia (§1 pkt 2) z prefiksów research/02 §3. Opisy operacji pisane własnymi słowami
@@ -440,6 +441,31 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
      - czasy spójności po zapisie (czy wartości z §3.8 wystarczają).
 - **Akceptacja:** dokument 12 kompletny; test live zielony; folder testowy usunięty; poprawki rejestru z testami regresji.
 - **Wykonawca:** Opus uruchamia (konto użytkownika); Haiku pisze skrypt próbny według specyfikacji.
+
+**Wynik (2026-12-22):** `node scripts/test-live.mjs --write` przechodzi w całości (21 sprawdzeń, folder `/_drime-mcp-test`, sprzątanie
+potwierdzone). **Zostało:** operacje z `drime_run` poza głównymi (notatki, śledzenie, tagi, workspace'y, udostępnianie osobom, konwersja,
+rozpakowanie, metadane), `Range`, `query` + `folderId`, opróżnianie kosza (nie będzie testowane na koncie z danymi).
+
+### F5a. Foldery i przenoszenie między workspace'ami (wymaganie użytkownika, 2026-12-22; DO WYKONANIA)
+Dziś: `drime_upload` wysyła jeden plik, `drime_download` pobiera folder jako ZIP, a `drime_move`/`drime_copy` odmawiają przy różnych
+workspace'ach, bo zachowanie Drime jest nieznane. Dane próbne: niewielki folder lokalny, np. `D:\Testowy folder` (tylko odczyt; ścieżka
+podawana skryptowi jako argument, nie na stałe w kodzie).
+
+Testy do przeprowadzenia na żywo (własne foldery testowe w dwóch workspace'ach, sprzątane na końcu; zgoda na uruchomienie,
+z nazwą drugiego workspace'u, bo mogą go widzieć inne osoby):
+| # | Test | Zaliczony, gdy |
+|---|---|---|
+| 1 | wysłanie całego folderu z podfolderami | w Drime ta sama struktura, liczba plików i rozmiary; SHA-256 zgodne |
+| 2 | wysłanie folderu na zajętą nazwę | żaden istniejący plik nie jest zastąpiony bez zgody |
+| 3 | pobranie folderu (ZIP) | po rozpakowaniu te same pliki i SHA-256 co w źródle; polskie znaki w nazwach zachowane |
+| 4 | kopiowanie pliku i folderu do innego workspace'u | kopia w celu kompletna, źródło bez zmian |
+| 5 | przeniesienie pliku i folderu do innego workspace'u | wpis i cała zawartość w celu, w źródle ich nie ma, `workspace_id` zmienione także w środku |
+| 6 | przeniesienie z powrotem | stan jak na początku |
+| 7 | link i udostępnienia po przeniesieniu | zapisane, czy zostają |
+| 8 | błąd w połowie | wynik `partial` mówi, co przeszło; źródło nie jest usuwane, dopóki kopia nie jest potwierdzona |
+
+Następnie w kodzie: `drime_upload` przyjmuje folder; `drime_move`/`drime_copy` między workspace'ami przez API Drime, jeśli testy 4–6 przejdą,
+a jeśli nie, przez pobranie i wysłanie (źródło kasowane dopiero po potwierdzeniu kopii).
 
 ### F6. Trasy spoza OpenAPI (≈ 1 dzień, według P5 i wyników F5)
 - Krok 0: dokończyć zbieranie tras z publicznego JS (research/09 przeszukał 318 z 1 230 chunków) do pełnego manifestu,
@@ -551,4 +577,6 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | F2 | zrobione; sonda transportu na żywo w research/12; zostaje ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
 | F3 | zrobione (zapisy z rejestru na żywo dopiero w F5) | 2026-12-22 |
 | F4 | zrobione na atrapie; na żywo tylko odczyty (zapisy: F5) | 2026-12-22 |
-| F5–F9 | nie rozpoczęte | — |
+| F5 | zrobione dla narzędzi głównych; reszta listy niżej w F5 „Zostało” | 2026-12-22 |
+| F5a | do wykonania: foldery i workspace'y | — |
+| F6–F9 | nie rozpoczęte | — |

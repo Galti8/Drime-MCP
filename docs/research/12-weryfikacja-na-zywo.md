@@ -50,3 +50,18 @@ Przez serwer MCP działają na żywo: `drime_status`, `drime_list`, `drime_info`
 - `path` wpisu to id od folderu głównego, rozdzielone `/`; `file_size` folderu to suma zawartości.
 - Adres linku: `https://app.drime.cloud/drive/shares/{hash}` (z dokumentacji; nie otwierano go).
 - Niesprawdzone: pobieranie folderu jako ZIP (dostępne foldery były za duże) i wszystkie zapisy.
+
+## Zapisy narzędziami głównymi (F5, 2026-12-22)
+`scripts/test-live.mjs --write`, trzy przebiegi za zgodą użytkownika, plus jednorazowa próba pól linku. Folder testowy usunięty, w koszu nic nie zostało.
+
+| Ustalenie | Skutek w kodzie |
+|---|---|
+| **SL-1: POST linku ignoruje bez błędu `expires_at`, `allow_edit`, `allow_download`** (nazwy z dokumentacji); działają `expiresAt`, `allowEdit`, `allowDownload`; `password` działa | `links.create` w camelCase, wyjątek w teście kontraktowym |
+| **data linku: Drime zapisuje same cyfry i pomija strefę** (`12:00+01:00` → 12:00 UTC) | wymagana strefa, przeliczenie na UTC przed wysłaniem |
+| PUT zmienia tylko podane pola; `password: null` i `expiresAt: null` usuwają hasło i datę (SL-3) | `links.update` |
+| `GET` linku zwraca `password`, gdy jest ustawione | redakcja zamienia je na `hasPassword`; odczyt kontrolny sprawdza hasło, datę i uprawnienia |
+| upload: pusty plik, 12 MB w 3 częściach bez rozszerzenia, SHA-256 zgodne | bez zmian |
+| ZIP folderu: kompletny, z podfolderami | bez zmian |
+| kopia do innego folderu zachowuje nazwę, obok oryginału dostaje `(1)` przed rozszerzeniem | bez zmian |
+| przywrócenie z kosza: wraca na poprzednie miejsce | bez zmian |
+| gwiazdka: lista ulubionych raz spóźniła się o ok. 5 s | czekanie do 15 s |

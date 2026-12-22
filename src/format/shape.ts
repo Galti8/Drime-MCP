@@ -1,6 +1,6 @@
-const SECRET_KEY = /^(.*tokens?|password|secret|authorization)$/i;
+const SECRET_KEY = /^(.*tokens?|secret|authorization)$/i;
 
-/** Drops secret fields and blanks out `token` wherever it appears in text (ADR-0007 pt 4). */
+/** Drops secret fields, turns a password into the fact that there is one, and blanks out `token` wherever it appears in text (ADR-0007 pt 4). */
 export function redact(value: unknown, token = ''): unknown {
   if (typeof value === 'string') return token ? value.replaceAll(token, '[redacted]') : value;
   if (Array.isArray(value)) return value.map((item) => redact(item, token));
@@ -8,7 +8,7 @@ export function redact(value: unknown, token = ''): unknown {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key]) => !SECRET_KEY.test(key))
-        .map(([key, item]) => [key, redact(item, token)]),
+        .map(([key, item]) => (/^password$/i.test(key) ? ['hasPassword', Boolean(item)] : [key, redact(item, token)])),
     );
   }
   return value;

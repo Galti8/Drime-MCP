@@ -54,16 +54,20 @@ const workspaceNamed: Verify = async (ctx, result) => {
 const link = async (ctx: OpContext): Promise<Entry | undefined> =>
   ((await orMissing(ctx.client.request({ path: `/file-entries/${ctx.params.entryId}/shareable-link`, signal: ctx.signal }))) as Entry | undefined)?.link ?? undefined;
 
-const linkHas =
-  (edit: string, download: string): Verify =>
-  async (ctx) => {
-    const now = await link(ctx);
-    const checks = [{ check: 'link exists', ok: now !== undefined }];
-    for (const [param, field] of [[edit, 'allow_edit'], [download, 'allow_download']] as const) {
-      if (ctx.params[param] !== undefined) checks.push({ check: `${field} = ${ctx.params[param]}`, ok: Boolean(now?.[field]) === ctx.params[param] });
-    }
-    return checks;
-  };
+/** Drime ignores link settings it does not understand without an error, so each asked one is checked (research/12). */
+const linkHas: Verify = async (ctx) => {
+  const { password, expiresAt, allowEdit, allowDownload } = ctx.params;
+  const now = await link(ctx);
+  const checks = [{ check: 'link exists', ok: now !== undefined }];
+  if (password !== undefined) checks.push({ check: password === null ? 'no password' : 'has a password', ok: now?.hasPassword === (password !== null) });
+  if (expiresAt !== undefined) {
+    const same = expiresAt === null ? now?.expires_at == null : Date.parse(now?.expires_at) === Date.parse(expiresAt as string);
+    checks.push({ check: expiresAt === null ? 'no end date' : `ends ${expiresAt}`, ok: same });
+  }
+  if (allowEdit !== undefined) checks.push({ check: `editing allowed: ${allowEdit}`, ok: Boolean(now?.allow_edit) === allowEdit });
+  if (allowDownload !== undefined) checks.push({ check: `download allowed: ${allowDownload}`, ok: Boolean(now?.allow_download) === allowDownload });
+  return checks;
+};
 
 const starred =
   (wanted: boolean): Verify =>
@@ -83,7 +87,8 @@ const starred =
   };
 
 const PEOPLE = { none: 'Drime returns the current list of people in the result; compare it with what was asked.' };
-const LINK_DATE = 'Date and time in ISO 8601, for example 2027-01-31T12:00:00Z';
+/** Drime reads only the digits and ignores the time zone (research/12), so it gets UTC. */
+const linkDate = z.iso.datetime({ offset: true }).transform((date) => new Date(date).toISOString()).describe('Date, time and time zone, for example 2027-01-31T23:59:00+01:00');
 
 export const OPERATIONS: Operation[] = [
   // Account
@@ -267,12 +272,12 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'files.star', title: 'Star entries', keywords: 'favorite favourite star gwiazdka ulubione oznacz',
     description: 'Marks files and folders as starred.',
-    method: 'POST', path: '/file-entries/star', inBody: { entryIds }, scope: 'files.write', risk: 'write', idempotent: true, example: { entryIds: [123] }, verify: starred(true),
+    method: 'POST', path: '/file-entries/star', inBody: { entryIds }, scope: 'files.write', risk: 'write', idempotent: true, settleMs: 15_000, example: { entryIds: [123] }, verify: starred(true),
   },
   {
     id: 'files.unstar', title: 'Remove the star from entries', keywords: 'unfavorite unstar usuń gwiazdkę z ulubionych odznacz',
     description: 'Removes the star from files and folders.',
-    method: 'POST', path: '/file-entries/unstar', inBody: { entryIds }, scope: 'files.write', risk: 'write', idempotent: true, example: { entryIds: [123] }, verify: starred(false),
+    method: 'POST', path: '/file-entries/unstar', inBody: { entryIds }, scope: 'files.write', risk: 'write', idempotent: true, settleMs: 15_000, example: { entryIds: [123] }, verify: starred(false),
   },
   {
     id: 'files.extract', title: 'Unpack a ZIP file', keywords: 'unzip extract archive rozpakuj wypakuj zip archiwum',
@@ -393,17 +398,15 @@ export const OPERATIONS: Operation[] = [
     id: 'links.create', title: 'Create a share link', keywords: 'share link public url udostępnij link publiczny utwórz adres plik folder',
     description: 'Creates a public link to a file or folder. Everybody who has it can open the entry.',
     method: 'POST', path: '/file-entries/{entryId}/shareable-link', inPath: { entryId },
-    inBody: { password: text.optional(), expires_at: text.optional().describe(LINK_DATE), allow_edit: z.boolean().optional(), allow_download: z.boolean().optional() },
-    scope: 'sharing.write', risk: 'write', example: { entryId: 123, allow_download: true }, verify: linkHas('allow_edit', 'allow_download'),
-    traps: ['The field names differ from links.update (allow_edit here, allowEdit there).'],
+    inBody: { password: text.optional(), expiresAt: linkDate.optional(), allowEdit: z.boolean().optional(), allowDownload: z.boolean().optional() },
+    scope: 'sharing.write', risk: 'write', example: { entryId: 123, allowDownload: true }, verify: linkHas,
   },
   {
     id: 'links.update', title: 'Change a share link', keywords: 'link password expiry hasło wygaśnięcie zmień ustawienia link udostępniania',
     description: 'Changes the settings of an existing public link. password null removes the password.',
     method: 'PUT', path: '/file-entries/{entryId}/shareable-link', inPath: { entryId },
-    inBody: { password: text.nullable().optional(), expiresAt: text.nullable().optional().describe(LINK_DATE), allowEdit: z.boolean().optional(), allowDownload: z.boolean().optional() },
-    scope: 'sharing.write', risk: 'write', idempotent: true, example: { entryId: 123, allowDownload: false }, verify: linkHas('allowEdit', 'allowDownload'),
-    traps: ['The field names differ from links.create (allowEdit here, allow_edit there).'],
+    inBody: { password: text.nullable().optional(), expiresAt: linkDate.nullable().optional(), allowEdit: z.boolean().optional(), allowDownload: z.boolean().optional() },
+    scope: 'sharing.write', risk: 'write', idempotent: true, example: { entryId: 123, allowDownload: false }, verify: linkHas,
   },
   {
     id: 'links.delete', title: 'Delete a share link', keywords: 'remove link unpublish usuń link skasuj przestań udostępniać publicznie',

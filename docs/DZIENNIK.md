@@ -93,4 +93,11 @@
 - `src/result/execute.ts`: wspólne wykonanie operacji (zgoda, zapis, odczyt kontrolny, dziennik) dla `drime_run` i narzędzi głównych.
 - `src/recipes/`: `path.ts`, `upload.ts` (do 5 MiB jednym żądaniem, większe w częściach), `download.ts` (plik tymczasowy, potem zmiana nazwy).
 - Odstępstwa od planu: PLAN, sekcja F4. Testy: 103/103. Odczyty na żywo: research/12.
-- **Następny krok:** F5 (zapisy na żywym koncie w folderze testowym; każde uruchomienie za zgodą użytkownika).
+- Następny krok (wtedy): F5 (zapisy na żywym koncie w folderze testowym; każde uruchomienie za zgodą użytkownika).
+
+### F5 (2026-12-22)
+- `scripts/test-live.mjs --write`: 21 sprawdzeń na żywym koncie, wszystkie przechodzą; ten sam skrypt działa w `npm test` na atrapie.
+- Naprawione po teście: ustawienia nowego linku (data i uprawnienia przepadały po cichu), strefa czasowa daty. Szczegóły: research/12.
+- Pobieranie bez wskazanego folderu trafia do systemowego folderu Pobrane (`src/local/downloads.ts`); `to` = jednorazowo, `downloadDir` = na stałe.
+- Testy: 107/107.
+- **Następny krok:** F5a (foldery i przenoszenie między workspace'ami, PLAN), wymaganie użytkownika.

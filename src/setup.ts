@@ -74,7 +74,7 @@ async function askPref(key: string, question: string, convert: (answer: string) 
 
 async function askPrefs(token: string): Promise<void> {
   console.log('\nOptional defaults. You can change them later with `drime-mcp prefs`.');
-  await askPref('downloadDir', 'Folder on this computer for downloads');
+  await askPref('downloadDir', 'Folder on this computer for downloads (default: the system Downloads folder)');
   await askPref('uploadFolder', 'Drime folder for uploads, for example /Inbox');
   const { workspaces = [] } = (await createClient({ token: () => token }).request({ path: '/me/workspaces' })) as {
     workspaces?: Array<{ id: number; name: string }>;

@@ -73,9 +73,9 @@ test('writes are read back; an unclear answer is settled by looking', async (t) 
   assert.equal(unclear.isError, true);
 
   trouble.next = 'before';
-  const link = await run('links.create', { entryId: id, allow_edit: true });
+  const link = await run('links.create', { entryId: id, allowEdit: true });
   assert.equal(link.status, 'failed');
-  assert.equal((await run('links.create', { entryId: id, allow_edit: true })).status, 'done');
+  assert.equal((await run('links.create', { entryId: id, allowEdit: true })).status, 'done');
 
   const typo = await run('files.trash', { entryIds: [555] });
   assert.equal(typo.error.code, 'INVALID_PARAMS');

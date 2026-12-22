@@ -13,7 +13,7 @@ katalogi wskazuje użytkownik w rozmowie. Projekt będzie publiczny, więc żadn
 2. **Klucze v1**:
    | Klucz | Przykład | Znaczenie |
    |---|---|---|
-   | `downloadDir` | `D:\Pobrane\Drime` | domyślny katalog pobierania, gdy rozmowa nie wskazuje innego |
+   | `downloadDir` | `D:\Pobrane\Drime` | domyślny katalog pobierania, gdy rozmowa nie wskazuje innego; nieustawiony = systemowy folder Pobrane |
    | `uploadFolder` | `/Inbox` | domyślny folder w Drime dla wysyłanych plików |
    | `workspaceId` | `0` | domyślna przestrzeń |
    | `onConflict` | `rename` | domyślna reakcja na kolizję nazw (upload, copy); fabrycznie `fail` |

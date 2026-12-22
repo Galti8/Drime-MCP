@@ -49,7 +49,7 @@ test('parameters are checked before anything is sent', () => {
     ['files.move', { entryIds: [1] }, /destinationId/],
     ['files.trash', { entryIds: [1], deleteForever: true }, /deleteForever/],
     ['files.update', { entryId: 1 }, /Nothing to change/],
-    ['links.create', { entryId: 1, allowEdit: true }, /allowEdit/],
+    ['links.create', { entryId: 1, allow_edit: true }, /allow_edit/],
   ] as const) {
     assert.throws(() => checkParams(op(id), { ...params }), { code: 'BAD_INPUT', message }, id);
   }
@@ -90,7 +90,11 @@ const SNAPSHOTS = new URL('../docs/research/snapshots/', import.meta.url);
 const snapshot = existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS).filter((name) => name.startsWith('openapi-') && name.endsWith('.yaml')).sort().at(-1) : undefined;
 
 /** Parameters Drime needs although its documentation does not name them. */
-const UNDOCUMENTED = ['GET /workspace_roles workspaceId'];
+const UNDOCUMENTED = [
+  'GET /workspace_roles workspaceId',
+  // The documented expires_at, allow_edit and allow_download are ignored without an error (research/12).
+  ...['expiresAt', 'allowEdit', 'allowDownload'].map((name) => `POST /file-entries/{entryId}/shareable-link ${name}`),
+];
 
 test('contract: every documented route is offered or excluded with a reason, with the documented names', { skip: !snapshot && 'run scripts/fetch-snapshots.mjs' }, () => {
   const spec = parse(readFileSync(new URL(snapshot!, SNAPSHOTS), 'utf8'));

@@ -525,7 +525,7 @@ Są to niespójności wewnątrz `llms-full-2026-12-07.txt`.
 1. **UP-1, UP-2 (lastModified, fileHash, exifData przy uploadzie):** tylko w Docs. Bez nich sync i deduplikacja nie działają. Pierwszy test na żywym API.
 2. **SH-3, SH-4 (unshare):** Docs dopuszczają comma-separated ID i `"me"`, Spec tylko integer. Przyjąć pojedynczy numeryczny `entryId`, `userId` integer lub `"me"`.
 3. **US-2 (DELETE /workspace):** wysyłać POST z `?_method=DELETE` wg Docs. Spec mówi DELETE, więc test obowiązkowy.
-4. **SL-1 (shareable-link):** POST snake_case, PUT camelCase. Mapowanie w MCP per metoda, nie wspólny schemat.
+4. **SL-1 (shareable-link):** POST snake_case, PUT camelCase. Mapowanie w MCP per metoda, nie wspólny schemat. **Rozstrzygnięte 2026-12-22:** działa tylko camelCase, także w POST ([12](12-weryfikacja-na-zywo.md)).
 5. **VA-5 i TR-1 (vault download, track/infos):** vault download tylko dla folderów wg Docs. Track: używać `/track/infos/{entryId}`, nie `{id}`.
 
 ---

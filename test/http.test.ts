@@ -167,7 +167,7 @@ test('listAll stops with a warning on a repeated page and at the item limit', as
 test('fitItems cuts whole items; redact leaves other values alone', () => {
   assert.deepEqual(fitItems(['aaaa', 'bbbb', 'cccc'], 17), { items: ['aaaa', 'bbbb'], truncated: true });
   assert.deepEqual(fitItems(['aaaa'], 17), { items: ['aaaa'], truncated: false });
-  assert.deepEqual(redact({ Password: 1, has_password: true, list: [null, 2] }), { has_password: true, list: [null, 2] });
+  assert.deepEqual(redact({ Password: 1, has_password: true, list: [null, 2] }), { hasPassword: true, has_password: true, list: [null, 2] });
 });
 
 test('parseToken accepts one bare token only', () => {

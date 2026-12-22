@@ -17,7 +17,7 @@ export function registerPrefs(server: McpServer): void {
       description:
         'Reads or saves lasting preferences, used by every session. Save one only when the user asks for it ("always download to ..."). ' +
         `Keys: ${PREF_KEYS.join(', ')}. ` +
-        'downloadDir: existing local folder, full path. uploadFolder: Drime folder like "/Inbox". onConflict: fail, skip or rename. ' +
+        'downloadDir: existing local folder, full path; unset = the system Downloads folder. uploadFolder: Drime folder like "/Inbox". onConflict: fail, skip or rename. ' +
         'verify: basic or full. places.<name>: "drime:/Folder" or "local:<full path>", later used as @name. ' +
         'localAccess and journal are changed only with the user\'s approval.',
       inputSchema: z.object({

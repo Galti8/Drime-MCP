@@ -1,6 +1,14 @@
 import type { TestContext } from 'node:test';
 import { mockDrime } from './mock-drime.ts';
 
+/** Only camelCase works on the real one, although its documentation says otherwise for POST. */
+const linkSettings = (json: any, old: Record<string, any>) => ({
+  password: json.password === undefined ? (old.password ?? null) : json.password,
+  expires_at: json.expiresAt === undefined ? (old.expires_at ?? null) : json.expiresAt && `${json.expiresAt.slice(0, 19)}.000000Z`,
+  allow_edit: json.allowEdit ?? old.allow_edit ?? false,
+  allow_download: json.allowDownload ?? old.allow_download ?? true,
+});
+
 export interface FakeEntry {
   id: number;
   name: string;
@@ -24,6 +32,7 @@ export async function fakeDrime(t: TestContext) {
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
   const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number } = {};
+  const stars = new Set<number>();
   const parts = new Map<number, string>();
   let next = 100;
   const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++, content = '0123456789') => {
@@ -36,6 +45,10 @@ export async function fakeDrime(t: TestContext) {
   const upload = (name: string, parent: number | null, workspace: number, content: string) => {
     for (const old of [...entries.values()]) if (old.name === name && old.parent_id === parent && old.workspace_id === workspace && !old.deleted_at) entries.delete(old.id);
     return add(name, parent, workspace, 'text', next++, content);
+  };
+  const removeTree = (id: number) => {
+    entries.delete(id);
+    for (const entry of [...entries.values()]) if (entry.parent_id === id) removeTree(entry.id);
   };
   add('private.txt', null, 0, 'text', 1);
   add('Umowy', null, 7, 'folder', 20);
@@ -73,6 +86,7 @@ export async function fakeDrime(t: TestContext) {
         const here = [...entries.values()].filter(
           (entry) => entry.workspace_id === Number(searchParams.get('workspaceId') ?? 0) && Boolean(entry.deleted_at) === searchParams.has('deletedOnly'),
         );
+        if (searchParams.has('starredOnly')) return { json: { data: here.filter((entry) => stars.has(entry.id)), current_page: 1, last_page: 1 } };
         // The real search always finds something similar.
         const data = search ? here : here.filter((entry) => searchParams.has('deletedOnly') || String(entry.parent_id ?? '') === (inFolder ?? ''));
         return { json: { data, current_page: 1, last_page: 1, total: data.length } };
@@ -81,7 +95,7 @@ export async function fakeDrime(t: TestContext) {
         if (json.entryIds.some((target: number) => !entries.has(target))) return { status: 422, json: { message: 'The selected entry ids is invalid.' } };
         for (const target of json.entryIds) {
           deleted.push(target);
-          if (json.deleteForever) for (const entry of [...entries.values()]) (entry.id === target || entry.parent_id === target) && entries.delete(entry.id);
+          if (json.deleteForever) removeTree(target);
           else entries.get(target)!.deleted_at = 'now';
         }
         return ok;
@@ -91,6 +105,10 @@ export async function fakeDrime(t: TestContext) {
         return ok;
       }
       if (route === '/user/space-usage') return { json: { used: 1, available: 2 } };
+      if (/^\/file-entries\/(un)?star$/.test(route)) {
+        for (const target of json.entryIds) route.endsWith('/star') ? stars.add(target) : stars.delete(target);
+        return ok;
+      }
       if (route === '/file-entries/restore') {
         for (const target of json.entryIds) entries.get(target)!.deleted_at = null;
         return ok;
@@ -116,8 +134,8 @@ export async function fakeDrime(t: TestContext) {
       const entry = entries.get(id);
       if (!entry) return missing;
       if (route.endsWith('/shareable-link')) {
-        if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, hash: 'linkhash', allow_edit: false, allow_download: true, ...json });
-        if (verb === 'PUT') Object.assign(links.get(id)!, { allow_edit: json.allowEdit ?? false, allow_download: json.allowDownload ?? true });
+        if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, hash: 'linkhash', ...linkSettings(json, {}) });
+        if (verb === 'PUT') Object.assign(links.get(id)!, linkSettings(json, links.get(id)!));
         if (verb === 'DELETE') return links.delete(id), ok;
         return links.has(id) ? { json: { link: links.get(id) } } : missing;
       }

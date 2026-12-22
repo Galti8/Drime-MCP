@@ -55,10 +55,6 @@ test('mkdir creates only what is missing', async (t) => {
 test('downloads: where to, no silent overwrite, incomplete files are not kept', async (t) => {
   const { call, trouble, home, seen, entries } = await start(t);
   const docs = path.join(home.home, 'docs');
-  const nowhere = await call('drime_download', { item: 1 });
-  assert.equal(nowhere.error.code, 'BAD_INPUT');
-  assert.match(nowhere.next, /Ask the user where/);
-
   const saved = await call('drime_download', { item: '/private.txt', to: docs });
   assert.equal(saved.status, 'done', JSON.stringify(saved));
   assert.equal(saved.result.sha256, createHash('sha256').update('0123456789').digest('hex'));
@@ -78,7 +74,7 @@ test('downloads: where to, no silent overwrite, incomplete files are not kept', 
   await call('drime_prefs', { action: 'set', key: 'downloadDir', value: docs });
   const zip = await call('drime_download', { item: 20 });
   assert.equal(zip.result.filesInZip, 2, JSON.stringify(zip));
-  assert.match(zip.result.savedAs, /Umowy\.zip \(prefs\.downloadDir\)$/);
+  assert.deepEqual([path.basename(zip.result.savedAs), zip.result.folderFrom], ['Umowy.zip', 'preference downloadDir']);
   entries.get(1)!.name = '../../evil.txt';
   assert.equal((await call('drime_download', { item: 1 })).status, 'done');
   assert.ok(existsSync(path.join(docs, '.._.._evil.txt')));
@@ -157,12 +153,15 @@ test('deleting: trash by default, for good only after a yes', async (t) => {
 
 test('links: address in the answer, an existing link is left alone', async (t) => {
   const { call, links, home } = await start(t);
-  const made = await call('drime_link', { item: 1, action: 'create', password: 'hunter2', allowDownload: false });
+  const made = await call('drime_link', { item: 1, action: 'create', password: 'hunter2', allowDownload: false, expiresAt: '2099-01-31T12:00:00+01:00' });
   assert.equal(made.status, 'done', JSON.stringify(made));
   assert.equal(made.result.url, 'https://app.drime.cloud/drive/shares/linkhash');
   assert.equal(links.get(1)!.allow_download, false);
+  assert.equal(made.verified.checks.length, 4);
+  assert.equal(made.result.link.hasPassword, true);
   assert.ok(!JSON.stringify(made).includes('hunter2'));
   assert.equal((await call('drime_link', { item: 1, action: 'create' })).status, 'skipped');
+  assert.equal((await call('drime_link', { item: 1, action: 'update', expiresAt: '2099-01-31T12:00:00' })).error.code, 'BAD_INPUT');
   assert.equal((await call('drime_link', { item: 1, action: 'update', allowEdit: true })).status, 'done');
   assert.equal((await call('drime_link', { item: 1, action: 'delete' })).status, 'preview');
   assert.ok(links.has(1));
