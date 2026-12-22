@@ -1,10 +1,8 @@
-import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { dirs } from './config/dirs.ts';
 import { clientView } from './mcp/context.ts';
-
-export const VERSION: string = createRequire(import.meta.url)('../package.json').version;
+import { VERSION } from './version.ts';
 
 const INSTRUCTIONS =
   'Unofficial MCP server for Drime cloud storage (drime.cloud). Call drime_status first. ' +

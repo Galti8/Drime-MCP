@@ -1,0 +1,66 @@
+export type ErrorCode =
+  | 'AUTH_MISSING'
+  | 'AUTH_INVALID'
+  | 'SCOPE_MISSING'
+  | 'ROUTE_BLOCKED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'INVALID_PARAMS'
+  | 'RATE_LIMITED'
+  | 'UNCERTAIN'
+  | 'SERVER_ERROR'
+  | 'HTTP_ERROR';
+
+const HINTS: Record<ErrorCode, string> = {
+  AUTH_MISSING: 'No token configured. The user must run `drime-mcp setup` in a terminal; never ask for the token in chat.',
+  AUTH_INVALID: 'The token is wrong or was deleted. The user must run `drime-mcp setup` with a new token.',
+  SCOPE_MISSING: 'The token lacks this permission. The user can create a token with it in the Drime settings.',
+  ROUTE_BLOCKED: 'Restricted tokens cannot use this endpoint at all.',
+  FORBIDDEN: 'This account has no right to do this to that item.',
+  NOT_FOUND: 'Check the id (a number, not the hash) or look the item up again.',
+  INVALID_PARAMS: 'Fix the fields listed in `fields` and call again.',
+  RATE_LIMITED: 'Too many requests. Wait before calling again.',
+  UNCERTAIN: 'The change may or may not have happened. Check the current state before repeating it.',
+  SERVER_ERROR: 'Drime is not answering correctly right now. Try again later.',
+  HTTP_ERROR: 'Unexpected answer from Drime.',
+};
+
+export class DrimeError extends Error {
+  readonly code: ErrorCode;
+  readonly http: number | undefined;
+  /** Validation messages per field (422). */
+  readonly fields: unknown;
+
+  constructor(code: ErrorCode, message: string, http?: number, fields?: unknown) {
+    super(message);
+    this.name = 'DrimeError';
+    this.code = code;
+    this.http = http;
+    this.fields = fields;
+  }
+
+  /** What the model sees (PLAN §3.9). */
+  toJSON() {
+    return { code: this.code, http: this.http, drime: this.message, hint: HINTS[this.code], fields: this.fields };
+  }
+}
+
+/** Maps a final (not retried) error answer; `body` must already be redacted. */
+export function errorFromResponse(status: number, body: unknown): DrimeError {
+  const { message, errors } = (body ?? {}) as { message?: unknown; errors?: unknown };
+  const text = typeof message === 'string' && message ? message : `HTTP ${status}`;
+  return new DrimeError(codeFor(status, text), text, status, errors);
+}
+
+function codeFor(status: number, message: string): ErrorCode {
+  if (status === 401) return 'AUTH_INVALID';
+  if (status === 403) {
+    if (/missing the required scope/i.test(message)) return 'SCOPE_MISSING';
+    if (/restricted API key/i.test(message)) return 'ROUTE_BLOCKED';
+    return 'FORBIDDEN';
+  }
+  if (status === 404) return 'NOT_FOUND';
+  if (status === 422) return 'INVALID_PARAMS';
+  if (status === 429) return 'RATE_LIMITED';
+  return status >= 500 ? 'SERVER_ERROR' : 'HTTP_ERROR';
+}

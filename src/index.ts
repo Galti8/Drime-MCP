@@ -1,9 +1,21 @@
 #!/usr/bin/env node
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { createServer, VERSION } from './server.ts';
+import { createServer } from './server.ts';
+import { setup } from './setup.ts';
+import { VERSION } from './version.ts';
 
-const [command] = process.argv.slice(2);
-if (command !== undefined) {
+const args = process.argv.slice(2);
+const [command] = args;
+if (command === 'setup' && args.length === 2 && args[1] === '--stdin') {
+  await setup().catch((error: Error) => {
+    console.error(`Setup failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+} else if (command === 'setup') {
+  // Arguments are not echoed: someone may have typed the token there.
+  console.error('Usage: drime-mcp setup --stdin < file-with-token');
+  process.exitCode = 2;
+} else if (command !== undefined) {
   // stdout belongs to the MCP protocol; messages go to stderr.
   console.error(`drime-mcp ${VERSION}: unknown command "${command}". Run without arguments to start the MCP server (stdio).`);
   process.exitCode = 2;

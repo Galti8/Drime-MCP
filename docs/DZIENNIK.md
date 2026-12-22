@@ -46,3 +46,16 @@
 - Claude Code: CLI bez ważnego logowania, sprawdzenie zostaje dla użytkownika; limity czasu z dokumentacji.
 - Zmiana planu: Node ≥ 22 i CI 22/24/26 (Node 20 bez wsparcia od 2026-04-30).
 - **Następny krok:** ręczne sprawdzenie w Claude Code (pole `client` w `drime_status`), potem F1 (rdzeń HTTP).
+
+### F1 (2026-12-22)
+- `src/http/client.ts` (jeden klient, ponawianie, limiter, override PUT/DELETE), `errors.ts` (kody z planu §3.9),
+  `paginate.ts` (oba kształty, limit 20 000), `src/format/shape.ts` (redakcja, limit znaków). Nowe kody poza tabelą §3.9:
+  `SERVER_ERROR` (5xx i sieć przy odczycie) i `HTTP_ERROR` (nieoczekiwana odpowiedź, np. HTML ze statusem 200).
+- `Retry-After` dłuższy niż 60 s kończy się od razu błędem `RATE_LIMITED`.
+- Wyjątek „422 entry ids is invalid = już usunięte” należy do przepisu usuwania, nie do klienta; zostaje na jego fazę.
+- Przyspieszona część F2: `src/config/secrets.ts` (sejf systemowy, potem `DRIME_API_TOKEN`) i `drime-mcp setup --stdin`.
+  Token użytkownika przeniesiony z pliku do sejfu bez wyświetlania.
+- Na żywo, tylko odczyt: `/users/me` i `/drive/file-entries` działają, fałszywy token daje 401 → `AUTH_INVALID`.
+  `/users/me` zwraca `tokens` (metadane tokenów konta, bez wartości), a nie `access_token`; redakcja usuwa oba.
+- Testy: 45/45.
+- **Następny krok:** reszta F2.

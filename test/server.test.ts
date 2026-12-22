@@ -52,3 +52,9 @@ test('unknown command: exit 2, message on stderr, nothing on stdout', () => {
   assert.equal(run.stdout, '');
   assert.match(run.stderr, /unknown command "bogus"/);
 });
+
+test('setup refuses a token typed as an argument and does not echo it', () => {
+  const run = spawnSync(process.execPath, [ENTRY, 'setup', '99|SENTINEL-typed-by-mistake'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.ok(!(run.stdout + run.stderr).includes('SENTINEL'));
+});

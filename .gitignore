@@ -10,3 +10,6 @@ dist/
 docs/private/
 # kopie dokumentacji Drime (licencja "Proprietary": nie redystrybuujemy; pobiera je scripts/fetch-snapshots)
 docs/research/snapshots/
+
+# token wklejony lokalnie przez użytkownika: nigdy do gita
+*token*.txt

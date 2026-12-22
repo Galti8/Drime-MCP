@@ -23,7 +23,7 @@ i z blokiem tekstowym; powiadomienia postępu 1, 2, 3; anulowanie zatrzymuje han
 |---|---|---|---|---|
 | OpenCode 1.18.31, format płaski | 2025-11-25 | `roots` (**bez elicitation**) | wg `timeout` (bez ustawienia 5 s, research/11) | `opencode mcp list` z izolowaną konfiguracją (`XDG_CONFIG_HOME`), stderr serwera przez skrypt pośredni |
 | OpenCode 1.18.31, format `mcp.servers` z `protocol: auto` i `2026-07-28` | 2025-11-25 (ustawienie bez efektu w tej wersji) | `roots` | `timeout.execution` | jw. |
-| Claude Code 2.1.322 | **nie zmierzono**: CLI bez ważnego logowania („Failed to authenticate”) | dokumentacja: deklaruje elicitation (form i url), w trybie interaktywnym okno pytania | stdio: domyślnie ok. 28 h (`MCP_TOOL_TIMEOUT`), bez limitu per żądanie; `timeout` w konfiguracji serwera to twardy limit, `progress` go nie wydłuża | dokumentacja code.claude.com (env-vars, mcp, errors) |
+| Claude Code 2.1.354 (w aplikacji desktopowej) | 2026-07-28 (zmierzone 2026-12-22 przez `drime_status`) | elicitation: tak (zadeklarowane; samo okno pytania niesprawdzone) | stdio: domyślnie ok. 28 h (`MCP_TOOL_TIMEOUT`), bez limitu per żądanie; `timeout` w konfiguracji serwera to twardy limit, `progress` go nie wydłuża | dokumentacja code.claude.com (env-vars, mcp, errors) |
 | Claude Desktop | **nie zmierzono** | — | — | do F7 |
 
 Skutki dla planu:
