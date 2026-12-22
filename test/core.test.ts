@@ -163,6 +163,9 @@ test('deleting: trash by default, for good only after a yes', async (t) => {
   assert.equal(no.entries.get(1)!.deleted_at, null);
 
   const { call, entries, writes } = await start(t);
+  // A yes counts only after this very list was shown.
+  assert.equal((await call('drime_delete', { items: [1], permanent: true, confirm: true })).status, 'preview');
+  assert.ok(entries.has(1));
   const preview = await call('drime_delete', { items: [20], permanent: true });
   assert.equal(preview.status, 'preview');
   assert.match(preview.result.wouldAffect[0], /Umowy.*1 items directly inside/);

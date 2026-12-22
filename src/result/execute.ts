@@ -116,6 +116,9 @@ async function read(op: Operation, ctx: OpContext, workspace: Chosen | undefined
   return { status: 'done', result, warnings, next };
 }
 
+/** Previews that were shown, so that confirm: true cannot come before the user could see anything. */
+const shown = new Set<string>();
+
 /**
  * Lets the user decide about something that cannot be undone. Returns undefined after a yes, otherwise what the tool has to answer.
  * Without a client that can ask, the model gets a preview and has to come back with confirm: true.
@@ -125,10 +128,14 @@ export async function approve({ server, mcp }: Call, action: string, title: stri
   const answer = await confirmWithUser(server, mcp, `${title}? This cannot be undone.\n${lines.slice(0, 20).join('\n')}${more}`);
   if (answer.status === 'pending') return answer.result;
   if (answer.status === 'declined') throw new DrimeError('DECLINED', 'Nothing was changed');
-  if (answer.status === 'accepted' || confirm === true) return undefined;
+  if (answer.status === 'accepted') return undefined;
+  // shortcut: a model can still say yes on its own right after the preview; only a client that asks the user itself rules that out.
+  const preview = JSON.stringify([action, lines]);
+  if (confirm === true && shown.delete(preview)) return undefined;
+  shown.add(preview);
   return {
     status: 'preview', action, result: { wouldAffect: fitItems(lines).items, count: lines.length },
-    next: 'Nothing was changed. Show this to the user; call again with confirm: true only after they clearly agree.',
+    next: 'Nothing was changed. Stop here: show this list to the user, ask whether to go on, and end your turn. The request you are working on does not count as the yes, however clear it was, because the user had not seen this list. Call again with confirm: true only after a new message from the user agrees.',
   };
 }
 

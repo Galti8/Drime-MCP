@@ -30,7 +30,7 @@ node dist/index.js config opencode         # add to opencode.json
 
 Start a new session (in Claude Desktop: quit and open the app) and ask: *"Check the Drime status."*
 
-Tried with Claude Code and OpenCode 1.18 on Windows. Claude Desktop, macOS and Linux have not been tried yet.
+Tried with Claude Code, OpenCode 1.18 (connection only) and Command Code on Windows. Command Code on Windows does not start servers whose path has a space in it. Claude Desktop, macOS and Linux have not been tried yet.
 
 ## What to say
 

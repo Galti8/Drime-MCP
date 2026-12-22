@@ -30,7 +30,7 @@ node dist/index.js config opencode         # dopisz do opencode.json
 
 Zacznij nową sesję (w Claude Desktop zamknij i otwórz aplikację) i napisz: *„Sprawdź stan Drime”*.
 
-Sprawdzone z Claude Code i OpenCode 1.18 na Windows. Claude Desktop, macOS i Linux nie były jeszcze sprawdzane.
+Sprawdzone z Claude Code, OpenCode 1.18 (samo połączenie) i Command Code na Windows. Command Code na Windows nie uruchamia serwerów, których ścieżka zawiera spację. Claude Desktop, macOS i Linux nie były jeszcze sprawdzane.
 
 ## Co można powiedzieć
 

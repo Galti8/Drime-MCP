@@ -21,6 +21,8 @@ export const need = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 export async function call(name, args = {}, options = {}) {
+  // A yes counts only after the preview, and here nobody has to read it.
+  if (args.confirm) await client.callTool({ name, arguments: { ...args, confirm: false } }, { timeout: 300_000 });
   const result = await client.callTool({ name, arguments: args }, { timeout: 300_000, ...options });
   return JSON.parse(result.content[0].text);
 }

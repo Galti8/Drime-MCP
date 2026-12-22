@@ -61,7 +61,7 @@ export function registerCatalog(server: McpServer, client: DrimeClient): void {
       description:
         'Runs one operation from drime_find with the parameters from drime_describe. Look at "ok", "status" and "verified" in the answer, and follow "next". ' +
         'Tell the user names, not ids. workspaceId also takes the name of a workspace; without it the default one is used. When a file is not there, ask the user whether to look in the other workspaces; do not search them unasked. ' +
-        'Operations that cannot be undone show a preview first; set confirm: true only after the user clearly agreed.',
+        'Operations that cannot be undone show a preview first; set confirm: true only after a new message from the user that agrees to it.',
       inputSchema: z.object({ id: z.string(), params: z.record(z.string(), z.unknown()).optional(), confirm: z.boolean().optional() }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },

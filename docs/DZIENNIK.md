@@ -119,4 +119,5 @@
 
 - Nowe narzędzia `drime_page_read`, `drime_page_write`, `drime_page_copy`; zastąpiły `notes.get/create/rename/replaceText`. Doszły `notes.versions` i `notes.restoreVersion`. Nowa zależność: `marked` (bez własnych zależności).
 - Wyniki: testy lokalne 117/117, na żywo 29/29. Test praktyczny: kopia prawdziwej instrukcji w innym workspace, nowy układ odczytany z powrotem bez różnic, oryginał bez zmian.
-- Do zrobienia: testy z DeepSeekiem przez Command Code (`cmdc mcp add-json`, osobny profil, tylko atrapa Drime) i zadania o stronach w `scripts/eval-agents.mjs`; wygląd stron w aplikacji ocenia człowiek.
+- Testy z DeepSeekiem przez Command Code: zrobione (research/13). Poprawka: `confirm` bez wcześniejszego podglądu nie działa.
+- Wygląd stron w aplikacji ocenia człowiek.

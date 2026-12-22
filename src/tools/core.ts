@@ -22,7 +22,7 @@ const toWorkspace = workspace.describe('Workspace of the destination path, when 
 const page = z.number().int().positive().optional();
 const perPage = z.number().int().min(1).max(200).optional();
 const type = z.enum(['folder', 'image', 'text', 'audio', 'video', 'pdf']).optional();
-const confirm = z.boolean().optional().describe('Only after the user clearly agreed to the preview');
+const confirm = z.boolean().optional().describe('Only after a new message from the user that agrees to the preview you showed them');
 const MORE = ' Other operations: drime_find.';
 
 const READ = { readOnlyHint: true, openWorldHint: true };

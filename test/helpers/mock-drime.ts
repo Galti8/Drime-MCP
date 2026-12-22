@@ -27,7 +27,11 @@ export async function mockDrime(t: TestContext, ...replies: [(seen: Seen) => Rep
     const next = replies[Math.min(seen.length, replies.length - 1)]!;
     seen.push({ method: req.method!, url: req.url!, headers: req.headers, body: '' });
     const index = seen.length - 1;
-    seen[index]!.body = await text(req);
+    try {
+      seen[index]!.body = await text(req);
+    } catch {
+      return; // The client went away in the middle, as in the test of a cancelled upload.
+    }
     const reply = typeof next === 'function' ? next(seen[index]!) : next;
     if (reply.drop) return void req.socket.destroy();
     if (reply.hang) return;
