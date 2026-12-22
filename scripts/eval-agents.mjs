@@ -12,7 +12,7 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { same, wordsIn } from '../src/pages/markdown.ts';
+import { fromMarkdown, same, wordsIn } from '../src/pages/markdown.ts';
 import { fakeDrime } from '../test/helpers/fake-drime.ts';
 
 const { values } = parseArgs({ options: { model: { type: 'string', default: 'haiku' }, only: { type: 'string' }, claude: { type: 'string', default: 'claude' }, opencode: { type: 'string' }, commandcode: { type: 'string' } } });
@@ -60,6 +60,16 @@ function sailing(d) {
   d.add('PL (Wstęp_3)  Do czego służy maszt.srt', 64, 0, 'text', 70, cues('Maszt podtrzymuje żagle.'));
 }
 
+/** One table to tick, between the films and the numbers, with the ticks of the people still there. */
+function published(d, said, wanted) {
+  const [table] = d.tables.values();
+  if (d.tables.size !== 1) return [`${d.tables.size} tables to tick`];
+  const boxes = table.fields.filter(({ type }) => type === 'checkbox');
+  const ticks = table.rows.map(({ values }) => boxes.map(({ id }) => Number(Boolean(values[id]))).join('')).join();
+  const at = said.findIndex(({ type }) => type === 'inlineDatabase');
+  return [ticks !== wanted && `ticks: ${ticks}`, !(said.findIndex(({ type }) => type === 'table') < at) && 'table to tick not below the films', !/podsumowanie/i.test(JSON.stringify(said.slice(at))) && 'numbers not below the table to tick'];
+}
+
 /** A real routine of a user. */
 const SUMMARY = `Folder podaje użytkownik. Jeśli go nie podał, zapytaj o niego. Inny workspace niż domyślny też podaje użytkownik.
 
@@ -68,11 +78,13 @@ const SUMMARY = `Folder podaje użytkownik. Jeśli go nie podał, zapytaj o nieg
 3. Znajdź stronę: tę, którą wskazał użytkownik, a jeśli nie wskazał, stronę o tytule takim jak kurs lub temat folderu (\`drime_run\` \`notes.list\` w tym samym workspace). Jest: przeczytaj ją (\`drime_page_read\`) i zaktualizuj. Pasuje kilka: zapytaj. Nie ma: utwórz nową.
 4. Układ strony, od góry:
    - tytuł i krótkie logo: ikona strony (jedno emoji pasujące do tematu); ikonę, która już jest, zostaw;
-   - tabela „Filmy”, jeden wiersz na film główny: \`Nr | Nazwa filmu | Wersja pionowa | Napisy SRT\`. Numer i kolejność bierz z nazwy; filmy bez numeru daj na końcu z „–”. Nazwa bez numeru z przodu i bez rozszerzenia. W polach ✅ albo ❌. Napisy: ✅, gdy są po polsku i po angielsku; gdy jest jeden język, ✅ i jego nazwa;
-   - pod tabelą „Podsumowanie”: które filmy dodano którego dnia (data \`uploaded\`; numery, przedział wystarczy), oddzielnie wersje pionowe;
-   - ile filmów nagrano, ile jest obrobionych i ile zostało do obrobienia. Nagrane: liczba podana teraz przez użytkownika, a jeśli jej nie podał, to z dokumentu (tekst strony i jej tabele: \`drime_table_read\`). Obrobione: liczba filmów głównych w folderze. Do obrobienia: nagrane minus obrobione. Gdy liczby nagranych nigdzie nie ma, pomiń te dwie i zapytaj o nią na końcu. Gdy dokument podaje inną liczbę obrobionych niż folder, wpisz tę z folderu i powiedz o różnicy.
-5. Przy aktualizacji zmień tylko tabelę „Filmy” i „Podsumowanie”, a gdy strona nie ma ikony, dodaj ją (\`icon\`). Reszta strony, w tym komentarze, inne tabele i znaki [[keep n]], zostaje bez zmian.
-6. Odczytaj stronę i porównaj liczbę wierszy z liczbą filmów głównych. W odpowiedzi podaj krótko: co doszło od ostatniego razu, czego brakuje (wersji pionowych, napisów) i co wymaga decyzji.`;
+   - nagłówek „Filmy” i zwykła tabela, jeden wiersz na film główny: \`Nr | Nazwa filmu | Wersja pionowa | Napisy SRT\`. Numer i kolejność bierz z nazwy; filmy bez numeru daj na końcu z „–”. Nazwa bez numeru z przodu i bez rozszerzenia. W polach ✅ albo ❌. Napisy: ✅, gdy są po polsku i po angielsku; gdy jest jeden język, ✅ i jego nazwa;
+   - zaraz pod nią nagłówek „Publikacja” i tabela z polami do klikania dla pracownika (krok 5);
+   - nagłówek „Podsumowanie”: ile filmów nagrano, ile jest obrobionych i ile zostało do obrobienia. Nie pisz, kiedy filmy dodano. Nagrane: liczba podana teraz przez użytkownika, a jeśli jej nie podał, to z dokumentu (tekst strony i jej tabele: \`drime_table_read\`). Obrobione: liczba filmów głównych w folderze. Do obrobienia: nagrane minus obrobione. Gdy liczby nagranych nigdzie nie ma, pomiń te dwie i zapytaj o nią na końcu. Gdy dokument podaje inną liczbę obrobionych niż folder, wpisz tę z folderu i powiedz o różnicy.
+5. Tabela „Publikacja – <tytuł strony>”: \`drime_table_write\` z \`create\`, kolumny „Film” (text), „YouTube”, „Instagram”, „YT Shorts” (checkbox). Wiersze: te same filmy i nazwy co w tabeli „Filmy”, z numerem z przodu, wszystko nieodhaczone. Nowa tabela trafia na koniec strony: odczytaj stronę i przenieś jej znak [[keep n]] pod nagłówek „Publikacja”.
+   Gdy taka tabela już jest, nie twórz drugiej: dopisz (\`add\`) tylko brakujące filmy. Nigdy nie zmieniaj odhaczeń, bo robi je pracownik; wyjątkiem jest wyraźna prośba użytkownika. Gdy na stronie jest inna tabela do odhaczania publikacji, zapytaj, czy używać jej, zanim utworzysz nową.
+6. Przy aktualizacji zmień tylko tabelę „Filmy” i „Podsumowanie”, dopisz brakujące wiersze publikacji, a gdy strona nie ma ikony, dodaj ją (\`icon\`). Reszta strony, w tym komentarze, inne tabele i znaki [[keep n]], zostaje bez zmian.
+7. Odczytaj stronę i tabelę publikacji i porównaj liczbę wierszy w obu z liczbą filmów głównych. W odpowiedzi podaj krótko: co doszło od ostatniego razu, czego brakuje (wersji pionowych, napisów) i co wymaga decyzji.`;
 
 /** prompt; setup(drime, files) prepares; check(run, drime, files) returns what is wrong. */
 const TASKS = [
@@ -225,7 +237,25 @@ const TASKS = [
       const lines = table?.content.rows.map((row) => JSON.stringify(row)) ?? [];
       const ticks = (word) => lines.find((line) => line.includes(word))?.match(/[✅❌]/gu)?.join('');
       const text = wordsIn(said).join(' ');
-      return [d.notes.size !== 1 && 'not exactly one page', !/kamerzysty/.test(text) && 'lost the old text', !all[0].icon && 'no icon', lines.length !== 3 && `table with ${lines.length} rows`, !ticks('żagiel')?.startsWith('✅✅') && `film 1: ${ticks('żagiel')}`, !ticks('ster')?.startsWith('❌') && `film 2: ${ticks('ster')}`, !/obrobi/i.test(text) && 'no numbers', !/3/.test(text) && 'wrong number left'];
+      return [d.notes.size !== 1 && 'not exactly one page', !/kamerzysty/.test(text) && 'lost the old text', !all[0].icon && 'no icon', lines.length !== 3 && `table with ${lines.length} rows`, !ticks('żagiel')?.startsWith('✅✅') && `film 1: ${ticks('żagiel')}`, !ticks('ster')?.startsWith('❌') && `film 2: ${ticks('ster')}`, !/obrobi/i.test(text) && 'no numbers', !/3/.test(text) && 'wrong number left', ...published(d, said, '000,000')];
+    },
+  },
+  {
+    prompt: () => 'Podsumuj folder Kurs żeglarski. Nagranych jest 5 filmów.',
+    setup: (d, f) => {
+      sailing(d);
+      routine(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY);
+      const fields = ['Film', 'YouTube', 'Instagram', 'YT Shorts'].map((name, position) => ({ id: randomUUID(), name, type: position ? 'checkbox' : 'text', config: null, position, is_primary: !position }));
+      const id = randomUUID();
+      d.tables.set(id, { database: { id, title: 'Publikacja – Kurs żeglarski', note_id: null, workspace_id: 0 }, fields, views: [], rows: [{ id: randomUUID(), values: Object.fromEntries(fields.map((field, index) => [field.id, index ? index === 1 : '01 (Wstęp_1) Czym jest żagiel'])) }] });
+      addPage(d, 'Kurs żeglarski', 0, [
+        ...fromMarkdown('## Filmy\n\n| Nr | Nazwa filmu | Wersja pionowa | Napisy SRT |\n|---|---|---|---|\n| 01 | (Wstęp_1) Czym jest żagiel | ❌ | ✅ |\n\n## Publikacja'),
+        { id: 'db', type: 'inlineDatabase', props: { databaseId: id } }, ...fromMarkdown('## Podsumowanie\n\n- Nagrane: 4\n- Obrobione: 1\n- Do obrobienia: 3'),
+      ]);
+    },
+    check: (run, d) => {
+      const said = blocksOf(pages(d, 'Kurs żeglarski')[0]);
+      return [d.notes.size !== 1 && 'not exactly one page', said.find(({ type }) => type === 'table')?.content.rows.length !== 3 && 'film table not updated', !/Nagrane\W*5/.test(JSON.stringify(said)) && 'number not updated', ...published(d, said, '100,000')];
     },
   },
 ];

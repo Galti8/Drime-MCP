@@ -141,3 +141,7 @@
 - Użytkownik: „podsumuj” to jego własna czynność (strona z tabelą filmów i liczbami), nie funkcja serwera. Zapisana w jego ustawieniach; przykład w `scripts/eval-agents.mjs`.
 - Testy lokalne 143/143; zadania agenta 22-24 (zapis, użycie, „podsumuj”). Próba na prawdziwym folderze: strona próbna w workspace testowym.
 - **Następny krok:** Claude Desktop, agent w OpenCode, F9.
+
+### „Podsumuj”: tabela publikacji (2026-12-23)
+- Decyzja użytkownika: bez dat dodania na stronie; pod tabelą filmów druga tabela z polami YouTube, Instagram, YT Shorts dla pracownika.
+- Aktualizacja dopisuje tylko brakujące filmy i nie rusza odhaczeń (zadanie agenta 25). Kod serwera bez zmian, zmieniona tylko zapisana czynność.
