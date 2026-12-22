@@ -1,5 +1,25 @@
 # Weryfikacja na żywym API
 
+## Workspace'y i odczyty (F3, 2026-12-22, tylko odczyt)
+Token użytkownika widzi przestrzeń osobistą (0) i dwa workspace'y.
+
+| Ustalenie | Skutek w kodzie |
+|---|---|
+| `/me/workspaces` nie zawiera przestrzeni osobistej (0) | `listWorkspaces` dodaje ją na początku |
+| lista z nieistniejącym `workspaceId` = 200 i pusto, bez błędu | pusta lista → sprawdzenie, czy workspace istnieje (`requireWorkspace`); przed zapisem zawsze |
+| folder z innego workspace'u z `workspaceId=0` albo bez niego = **pusto, bez błędu** (`folderId` id i hash, `parentIds`) | workspace brany z samego wpisu (`chooseWorkspace`) |
+| `GET /file-entries/{id}/model` działa dla wpisu z każdego workspace'u, niezależnie od `workspaceId` | tak ustalamy workspace wpisu |
+| szukanie zmyślonej nazwy zwraca wynik | „nie ma pliku” = żadna nazwa nie zawiera wszystkich szukanych słów (`hasNameMatch`) |
+| bardzo ogólne szukanie (`a`) przekroczyło 30 s | — |
+| `/workspace_roles` wymaga `workspaceId` (400), OpenAPI o tym nie mówi | parametr wymagany |
+| `/file-backup` bez `userId` = 500, z nim działa (FF-13) | parametr wymagany |
+| brak linku: `GET …/shareable-link` = 404; odpowiedź z linkiem ma `viewToken` | `links.get`; redakcja każdego pola kończącego się na `token(s)` |
+| `/file-entry-tags` zwraca `results`, nie `tags` | — |
+| notatki i powiadomienia działają z tokenem użytkownika | operacje zostają |
+
+Przez serwer MCP działają na żywo wszystkie sprawdzone odczyty (22 operacje). Operacje zapisu z rejestru sprawdzono tylko
+na atrapie (poza trasami z sekcji „Transport”); na żywo: F5.
+
 ## Transport (2026-12-22)
 `node scripts/probe-live.mjs --transport`, dwa przebiegi na koncie użytkownika za jego zgodą, przestrzeń 0, w folderze
 `_drime-mcp-test`, usuniętym na końcu. Po pierwszym przebiegu kosz i folder główny sprawdzone osobno, po drugim także: czysto.

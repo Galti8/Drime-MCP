@@ -200,6 +200,14 @@ Opisy narzędzi po angielsku; każdy opis kończy się „Other operations: drim
 Instrukcje serwera (pole `instructions` przy inicjalizacji, EN, ≤ 1 000 znaków): zacznij od `drime_status`; ścieżki zamiast id;
 nigdy nie proś o token; usunięcie domyślnie do kosza; sprawdzaj `ok` i `verified` w wyniku; inne operacje: `drime_find`.
 
+### 3.4a Kilka workspace'ów (wymaganie użytkownika, 2026-12-22)
+1. Bez wskazania workspace'u: wpis z podanego id → jego własny workspace; inaczej `prefs.workspaceId`, inaczej 0.
+   Wynik zawsze mówi, którego użyto i skąd (`workspace: {id, from}`).
+2. Pliku nie ma w przeszukanym workspace'ie, a są inne → odpowiedź każe modelowi **zapytać użytkownika**, czy sprawdzić
+   pozostałe (z nazwami i id). Serwer sam ich nie przeszukuje.
+3. Nieistniejący workspace → `BAD_INPUT` z listą dostępnych.
+Kod: `src/recipes/workspaces.ts`. W F4 to samo obowiązuje `drime_search`, `drime_list`, `drime_info` i ścieżki (`NOT_FOUND`).
+
 ### 3.5 Ścieżka → id (recipes/path.ts)
 ```
 resolve(path, workspaceId):
@@ -529,4 +537,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | F0 | zrobione (Claude Code sprawdzony 2026-12-22; Claude Desktop zostaje do F7) | 2026-12-14 |
 | F1 | zrobione | 2026-12-22 |
 | F2 | zrobione; sonda transportu na żywo w research/12; zostaje ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
-| F3–F9 | nie rozpoczęte | — |
+| F3 | zrobione (zapisy z rejestru na żywo dopiero w F5) | 2026-12-22 |
+| F4–F9 | nie rozpoczęte | — |

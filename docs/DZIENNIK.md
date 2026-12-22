@@ -73,4 +73,16 @@
 - Prawdziwy sejf Windows sprawdzony przez `doctor` i `status`. Testy: 72/72 (Windows; macOS i Linux dopiero w CI).
 - Sonda uruchomiona później tego samego dnia za zgodą użytkownika: wszystko działa, ale upload na zajętą nazwę po cichu
   zastępuje plik (research/12, plan §3.10). Redakcja rozszerzona o `*_token`.
-- **Następny krok:** F3.
+- Następny krok (wtedy): F3.
+
+### F3 (2026-12-22)
+- `src/registry/` (48 operacji, `search.ts` po polsku i angielsku), `src/tools/catalog.ts` (`drime_find`, `drime_describe`,
+  `drime_run`), `src/result/` (koperta i odczyt kontrolny, przeniesione z F4), `src/recipes/workspaces.ts` (plan §3.4a).
+- Test kontraktowy (`test/registry.test.ts`): 66/66 tras z OpenAPI jest w rejestrze albo na liście wykluczeń z powodem.
+  Wymaga snapshotu: `node scripts/fetch-snapshots.mjs`; bez niego test jest pomijany.
+- Zmiany względem planu: bez generatora szkieletu i osobnego `check-contract.mjs` (rejestr pisany ręcznie, kontrola w teście);
+  `POST /file-entries/delete` rozbite na `files.trash`, `files.deleteForever`, `trash.empty`, bo mają różne ryzyko;
+  trwałe usunięcie tylko wpisów z kosza; kroki wysyłania i pobierania treści poza `drime_run` (będą w narzędziach F4).
+- Udostępnianie osobom, konwersja, rozpakowanie i metadane nie mają odczytu kontrolnego (powód w rejestrze); do F5.
+- Testy: 87/87. Odczyty na żywo: research/12.
+- **Następny krok:** F4 (narzędzia główne: ścieżki, wysyłanie, pobieranie).

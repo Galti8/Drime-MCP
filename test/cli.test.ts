@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clientConfig } from '../src/cli.ts';
 import { maskEmail } from '../src/setup.ts';
+import { fakeDrime } from './helpers/fake-drime.ts';
 import { tempHome } from './helpers/home.ts';
 import { mockDrime, type Reply, type Seen } from './helpers/mock-drime.ts';
 
@@ -116,63 +117,17 @@ test('client configuration', () => {
 
 test('maskEmail', () => assert.equal(maskEmail('Jan <jan.k@example.com>'), 'Jan <j***@example.com>'));
 
-/** A tiny Drime with a folder tree, to prove the live probe touches only what it created. */
 test('live probe against a fake Drime: everything passes and only its own entries are deleted', async (t) => {
   const { env } = tempHome(t);
-  type Entry = { id: number; name: string; parent_id: number | null; deleted_at: string | null; file_hash: string | null };
-  const entries = new Map<number, Entry>([[1, { id: 1, name: 'private.txt', parent_id: null, deleted_at: null, file_hash: null }]]);
-  const deleted: number[] = [];
-  let next = 100;
-  const add = (name: string, parent_id: number | null) => {
-    const entry = { id: next++, name, parent_id, deleted_at: null, file_hash: null };
-    entries.set(entry.id, entry);
-    return entry;
-  };
-  const { baseUrl, seen } = await mockDrime(t, ({ method, url, body }) => {
-    const { pathname, searchParams } = new URL(url, 'http://x');
-    const route = pathname.replace('/api/v1', '');
-    const id = Number(route.match(/^\/file-entries\/(\d+)/)?.[1]);
-    const missing = { status: 404, json: { message: 'No query results' } };
-    if (route === '/users/me') return { json: { user: { file_versioning_enabled: false } } };
-    if (route === '/folders') return { json: { folder: add(JSON.parse(body).name, null) } };
-    if (route === '/uploads') return { json: { fileEntry: add(body.match(/filename="([^"]+)"/)![1]!, Number(body.match(/name="parentId"\s+(\d+)/)![1])) } };
-    if (route === '/drive/file-entries') {
-      const data = [...entries.values()].filter(
-        (entry) =>
-          Boolean(entry.deleted_at) === searchParams.has('deletedOnly') &&
-          (!searchParams.has('parentIds') || entry.parent_id === Number(searchParams.get('parentIds'))) &&
-          entry.name.includes(searchParams.get('query') ?? ''),
-      );
-      return { json: { data, current_page: 1, last_page: 1 } };
-    }
-    if (route === '/file-entries/delete') {
-      const { entryIds, deleteForever } = JSON.parse(body);
-      for (const target of entryIds) {
-        deleted.push(target);
-        if (deleteForever) for (const entry of [...entries.values()]) (entry.id === target || entry.parent_id === target) && entries.delete(entry.id);
-        else entries.get(target)!.deleted_at = 'now';
-      }
-      return { json: { status: 'success' } };
-    }
-    if (route === '/s3/multipart/create') return { json: { key: 'k', uploadId: 'u' } };
-    if (route === '/s3/multipart/abort') return { json: { status: 'success' } };
-    const entry = entries.get(id);
-    if (!entry) return missing;
-    if (route.endsWith('/verify-integrity')) {
-      entry.file_hash = JSON.parse(body).sha256.toLowerCase();
-      return { json: { verified: true, serverHash: entry.file_hash } };
-    }
-    if (method === 'PUT') return { status: 520 };
-    if (method === 'POST') entry.name = JSON.parse(body).name;
-    return { json: { fileEntry: entry } };
-  });
+  const { baseUrl, seen, entries, deleted } = await fakeDrime(t);
+  const before = [...entries.keys()];
   const child = spawn(process.execPath, [file('../scripts/probe-live.mjs'), '--transport'], {
     env: { ...process.env, ...env, DRIME_API_TOKEN: TOKEN, DRIME_BASE_URL: baseUrl },
   });
   const [out, err, code] = await Promise.all([text(child.stdout), text(child.stderr), new Promise((resolve) => child.on('close', resolve))]);
   assert.equal(code, 0, err + out);
   assert.deepEqual(out.split('\n').filter((line) => line.includes('| FAILED |')).map((line) => line.split(' | ')[0]), ['| rename, override none']);
-  assert.deepEqual([...entries.keys()], [1]);
+  assert.deepEqual([...entries.keys()], before);
   assert.ok(deleted.length > 0 && deleted.every((id) => id >= 100));
   assert.ok(!(out + err).includes('SENTINEL'));
   assert.ok(seen.filter((request) => request.url.includes('/uploads')).every((request) => /name="parentId"\s+100/.test(request.body)));
