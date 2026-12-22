@@ -1,0 +1,202 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { writeFileAtomic } from '../config/atomic.ts';
+import { dirs } from '../config/dirs.ts';
+import { DrimeError } from '../http/errors.ts';
+import { canon, FORMAT, fromMarkdown, same, toMarkdown, wordsIn, type Block } from '../pages/markdown.ts';
+import { fold } from '../registry/search.ts';
+import type { Check } from '../registry/types.ts';
+import type { Call, Reply } from '../result/execute.ts';
+import { record } from '../result/journal.ts';
+import { chooseWorkspace, requireWorkspace, workspaceName } from './workspaces.ts';
+
+type Note = Record<string, any>;
+
+export const COVERS = ['peach', 'rose', 'citrus', 'sunset', 'amber', 'lavender', 'mint', 'ocean', 'meadow', 'aurora', 'plum', 'linen', 'midnight', 'forest', 'cosmos', 'graphite'];
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+const RESTORE = 'drime_run notes.versions and notes.restoreVersion show and bring back older states.';
+
+const load = async ({ client, mcp }: Call, id: string): Promise<Note> => ((await client.request({ path: `/v1/notes/${id}`, signal: mcp.mcpReq.signal })) as { note: Note }).note;
+/** Drime gives the blocks as a JSON text. */
+const blocksOf = (note: Note): Block[] => (typeof note.content_json === 'string' ? JSON.parse(note.content_json) : note.content_json) ?? [];
+const iconOf = (icon: string) => (icon === '' ? null : { emoji: icon });
+const coverOf = (cover: string) => (cover === '' ? null : /^https:\/\//.test(cover) ? { url: cover } : { gradient: cover });
+const named = (value: Note | null | undefined) => value?.emoji ?? value?.gradient ?? value?.color ?? value?.url ?? undefined;
+
+async function place(call: Call, workspace?: number) {
+  const signal = call.mcp.mcpReq.signal;
+  const chosen = await chooseWorkspace(call.client, { workspaceId: workspace }, signal);
+  await requireWorkspace(call.client, chosen, signal);
+  return { ...chosen, name: await workspaceName(call.client, chosen.id, signal) };
+}
+
+/** By title, id or link. */
+async function findPage(call: Call, wanted: string, workspace?: number): Promise<Note> {
+  const id = wanted.match(UUID)?.[0];
+  if (id) return load(call, id);
+  const where = await place(call, workspace);
+  const { notes } = (await call.client.request({ path: '/v1/notes', query: { workspaceId: where.id }, signal: call.mcp.mcpReq.signal })) as { notes: Note[] };
+  const found = notes.filter(({ title }) => fold(title ?? '').trim() === fold(wanted).trim());
+  if (found.length > 1) throw new DrimeError('AMBIGUOUS', `${found.length} pages are called "${wanted}"`, undefined, found.map(({ id, title, updated_at }) => ({ id, title, updatedAt: updated_at })));
+  if (found[0]) return load(call, found[0].id);
+  const titles = notes.slice(0, 50).map(({ title }) => JSON.stringify(title)).join(', ');
+  throw new DrimeError('NOT_FOUND', `There is no page "${wanted}" in workspace "${where.name}". Pages there: ${titles || 'none'}. If the user did not name a workspace, ask whether to look in the others`);
+}
+
+async function about(call: Call, note: Note) {
+  return {
+    title: note.title, id: note.id, link: `https://app.drime.cloud/dpages/${note.id}`, icon: named(note.icon), cover: named(note.cover),
+    workspace: await workspaceName(call.client, note.workspace_id ?? 0, call.mcp.mcpReq.signal), updatedAt: note.updated_at,
+  };
+}
+
+export async function readPage(call: Call, wanted: string, workspace?: number): Promise<Reply> {
+  const note = await findPage(call, wanted, workspace);
+  const { markdown, exact } = toMarkdown(blocksOf(note));
+  return {
+    status: 'done', action: 'drime_page_read', result: { ...(await about(call, note)), format: FORMAT, markdown },
+    ...(exact ? {} : { warnings: ['Some layout cannot be shown as text. It stays as it is in blocks you do not change, and is simplified in those you do.'] }),
+  };
+}
+
+const saved = (id: string) => path.join(dirs().state, 'pages', `${id}.json`);
+
+function editable(note: Note): void {
+  if (note.can_edit === false) throw new DrimeError('FORBIDDEN', `You may only read the page "${note.title}"`);
+  if (note.options_json?.locked) throw new DrimeError('CONFLICT', `The page "${note.title}" is locked. The user can unlock it in Drime`);
+}
+
+/** Blocks that did not change keep their ids (comments hang on them) and the details that text cannot show. */
+function reuse(blocks: Block[], before: Block[]): Block[] {
+  const old = new Map<string, Block[]>();
+  for (const block of before) {
+    const { markdown, keep } = toMarkdown([block]);
+    const key = JSON.stringify(canon(fromMarkdown(markdown, keep)));
+    old.set(key, [...(old.get(key) ?? []), block]);
+  }
+  return blocks.map((block) => old.get(JSON.stringify(canon([block])))?.shift() ?? block);
+}
+
+/** Changes a page, reads it back, and keeps the former state on this computer: Drime saves a version only now and then. */
+async function put(call: Call, note: Note, body: Note): Promise<{ now: Note; checks: Check[] }> {
+  const signal = call.mcp.mcpReq.signal;
+  const backup = { title: note.title, icon: note.icon, cover: note.cover, content: blocksOf(note) };
+  writeFileAtomic(saved(note.id), JSON.stringify(backup));
+  await call.client.request({ method: 'PUT', path: `/v1/notes/${note.id}`, body, idempotent: true, signal });
+  const now = await load(call, note.id);
+  writeFileAtomic(saved(note.id), JSON.stringify({ ...backup, after: now.updated_at }));
+  return { now, checks: compare(now, body) };
+}
+
+function compare(now: Note, body: Note): Check[] {
+  const checks: Check[] = [];
+  if (body.content) checks.push({ check: 'the page has exactly these blocks', ok: same(blocksOf(now), body.content) });
+  if (body.title !== undefined) checks.push({ check: `the title is "${body.title}"`, ok: now.title === body.title });
+  for (const key of ['icon', 'cover']) if (body[key] !== undefined) checks.push({ check: `the ${key} is set`, ok: named(now[key]) === named(body[key]) });
+  return checks;
+}
+
+function missingWords(before: Block[], after: Block[]): string[] {
+  const left = new Map<string, number>();
+  for (const word of wordsIn(after)) left.set(word, (left.get(word) ?? 0) + 1);
+  return wordsIn(before).filter((word) => {
+    const count = left.get(word) ?? 0;
+    left.set(word, count - 1);
+    return count <= 0;
+  });
+}
+
+export interface PageInput {
+  page?: string;
+  title?: string;
+  markdown?: string;
+  edits?: Array<{ old: string; new: string }>;
+  updatedAt?: string;
+  icon?: string;
+  cover?: string;
+  dropKept?: boolean;
+  undo?: boolean;
+  workspace?: number;
+}
+
+async function journaled<T extends Reply & { status: string; verified?: { passed: boolean | null } }>(action: string, name: string, workspace: string, work: () => Promise<T>): Promise<T> {
+  const started = Date.now();
+  try {
+    const answer = await work();
+    record(action, { name, workspace }, started, answer.status, answer.verified?.passed);
+    return answer;
+  } catch (error) {
+    record(action, { name, workspace }, started, error instanceof DrimeError ? error.code : 'error');
+    throw error;
+  }
+}
+
+const outcome = (checks: Check[]) => {
+  const passed = checks.every(({ ok }) => ok);
+  return { status: passed ? ('done' as const) : ('partial' as const), verified: { passed, checks } };
+};
+
+async function create(call: Call, body: Note, workspace: { id: number; name: string }, action: string, warnings: string[] = []): Promise<Reply> {
+  return journaled(action, body.title, workspace.name, async () => {
+    const { note } = (await call.client.request({ method: 'POST', path: '/v1/notes', body: { ...body, workspaceId: workspace.id }, signal: call.mcp.mcpReq.signal })) as { note: Note };
+    const now = await load(call, note.id);
+    const checks = [...compare(now, body), { check: `the page is in "${workspace.name}"`, ok: (now.workspace_id ?? 0) === workspace.id }];
+    return { ...outcome(checks), action, result: await about(call, now), ...(warnings.length ? { warnings } : {}) };
+  });
+}
+
+export async function writePage(call: Call, input: PageInput): Promise<Reply> {
+  const action = 'drime_page_write';
+  const { page, title, markdown, edits, icon, cover } = input;
+  const look = { ...(title === undefined ? {} : { title }), ...(icon === undefined ? {} : { icon: iconOf(icon) }), ...(cover === undefined ? {} : { cover: coverOf(cover) }) };
+  if (page === undefined) {
+    if (!title || edits || input.undo) throw new DrimeError('BAD_INPUT', 'A new page needs title and markdown. To change a page, name it in "page"');
+    return create(call, { ...look, content: fromMarkdown(markdown ?? '') }, await place(call, input.workspace), action);
+  }
+  if ([markdown, edits, input.undo || undefined].filter((value) => value !== undefined).length > 1) throw new DrimeError('BAD_INPUT', 'Give only one of markdown, edits and undo');
+  const note = await findPage(call, page, input.workspace);
+  editable(note);
+  const before = blocksOf(note);
+  const text = toMarkdown(before);
+  let body: Note = look;
+  if (input.undo) {
+    if (!existsSync(saved(note.id))) throw new DrimeError('NOT_FOUND', `No earlier state of "${note.title}" is saved here. ${RESTORE}`);
+    const { after, ...backup } = JSON.parse(readFileSync(saved(note.id), 'utf8')) as Note;
+    if (after !== note.updated_at) throw new DrimeError('CONFLICT', `"${note.title}" was changed again after the last write, so undoing would lose that. ${RESTORE}`);
+    body = backup;
+  } else if (markdown !== undefined) {
+    if (input.updatedAt !== note.updated_at) {
+      throw new DrimeError('CONFLICT', input.updatedAt ? `"${note.title}" was changed after you read it. Read it again and redo your change` : 'Read the page first and send its updatedAt, so that nobody\'s changes are overwritten');
+    }
+    body = { ...look, content: reuse(fromMarkdown(markdown, text.keep, input.dropKept), before) };
+  } else if (edits) {
+    let changed = text.markdown;
+    for (const { old, new: next } of edits) {
+      const count = changed.split(old).length - 1;
+      if (count !== 1) throw new DrimeError('BAD_INPUT', `${count === 0 ? 'Not on the page' : `${count} times on the page, add more around it`}: ${JSON.stringify(old.slice(0, 200))}. Nothing was changed`);
+      changed = changed.replace(old, () => next);
+    }
+    body = { ...look, content: reuse(fromMarkdown(changed, text.keep, input.dropKept), before) };
+  }
+  if (Object.keys(body).length === 0) throw new DrimeError('BAD_INPUT', 'Nothing to change. Give markdown, edits, title, icon, cover or undo');
+  return journaled(action, note.title, await workspaceName(call.client, note.workspace_id ?? 0, call.mcp.mcpReq.signal), async () => {
+    const { now, checks } = await put(call, note, body);
+    const missing = body.content && !input.undo ? missingWords(before, body.content) : [];
+    return {
+      ...outcome(checks), action, result: { ...(await about(call, now)), ...(missing.length ? { wordsNoLongerThere: missing.slice(0, 60) } : {}) },
+      next: `${missing.length ? 'If the user asked only for a better look, put the missing words back. ' : ''}undo: true brings back the state before this change.`,
+    };
+  });
+}
+
+/** Works between workspaces; the original is only read. */
+export async function copyPage(call: Call, wanted: string, from: number | undefined, to: number | undefined, title?: string): Promise<Reply> {
+  const note = await findPage(call, wanted, from);
+  const target = await place(call, to ?? note.workspace_id ?? 0);
+  const content = blocksOf(note);
+  const linked = toMarkdown(content).keep.map(({ type }) => type).filter((type) => ['subPage', 'inlineDatabase', 'syncedBlock', 'fileLink'].includes(type));
+  return create(
+    call, { title: title ?? note.title, icon: note.icon ?? null, cover: note.cover ?? null, content }, target, 'drime_page_copy',
+    linked.length ? [`These still belong to the original page and are only linked: ${[...new Set(linked)].join(', ')}`] : [],
+  );
+}

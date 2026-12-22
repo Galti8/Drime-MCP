@@ -88,7 +88,8 @@ na własnym pliku, tagu, komentarzu i notatce, potem usuniętych. Operacje: `src
 | Ustalenie | Skutek w kodzie |
 |---|---|
 | **Udokumentowane `POST /notes/create`, `GET /notes`, `GET /getNote/{id}` to stary system: nowe `GET /v1/notes`, którego używa aplikacja, takiej notatki nie zwraca, a usunąć jej przez API się nie udało** (`DELETE /notes/{id}` → metoda nieobsługiwana) | `notes.*` używają `/v1/notes`; stare trasy wykluczone z powodem |
-| Notatka = lista bloków (`content`), `plain_text` powstaje tylko z `content: [{type:'text', text, styles:{}}]` | `noteText` zamienia wiersze na akapity |
+| Notatka = lista bloków (`content`), `plain_text` powstaje tylko z `content: [{type:'text', text, styles:{}}]` | `src/pages/markdown.ts` zamienia Markdown na bloki i z powrotem |
+| Drime zapisuje wersję strony tylko co jakiś czas (3 szybkie zmiany = 1 wersja); przywrócenie wersji zapisuje najpierw stan obecny | `drime_page_write` trzyma poprzedni stan lokalnie (`undo`) |
 | **Nowa wersja pliku powstała tylko przy tej samej nazwie i tym samym typie MIME**; bez typu są dwa pliki o jednej nazwie | serwer i tak odmawia przy zajętej nazwie |
 | Po zastąpieniu plik ma nowe id, a link starego nie przechodzi na nowy | zastępowania nadal nie oferujemy |
 | Cofnięcie wersji zachowuje obecną treść jako wersję; wersje bez nazwy Drime trzyma 90 dni | `versions.revert` to zwykły zapis |

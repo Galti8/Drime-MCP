@@ -18,7 +18,7 @@ const at = (rest) => `/${FOLDER}/${rest}`;
 
 const direct = createClient({ token: loadToken });
 let root;
-const id = {};
+const id = { pages: [] };
 try {
   const made = await call('drime_mkdir', { path: `/${FOLDER}`, workspace: 'personal' });
   if (made.status !== 'done') throw new Error(made.status === 'skipped' ? `${FOLDER} already exists in Drime. Check it and remove it yourself, then run this again.` : JSON.stringify(made));
@@ -152,15 +152,22 @@ try {
     await run('versions.revert', { versionId: version.id });
     need((await done('drime_download', { item: fileEntry.id, asText: true })).result.text === text, 'other content');
   });
-  await check('notes: create, find, rename, new text, trash, restore', async () => {
+  await check('pages: create with every kind of layout, read, edit, undo, versions, copy, trash, restore', async () => {
     const title = `drime-mcp-test ${id.a}`;
-    id.note = (await run('notes.create', { title, workspaceId: 'personal', content: 'zażółć\n\ndrugi akapit' })).result.note.id;
-    need((await run('notes.search', { q: title })).result.notes.some((note) => note.id === id.note), 'not found by its title');
-    await run('notes.rename', { noteId: id.note, title: `${title} b` });
-    await done('drime_run', { id: 'notes.replaceText', params: { noteId: id.note, content: 'nowa treść' }, confirm: true });
-    need((await run('notes.get', { noteId: id.note })).result.note.text === 'nowa treść', 'other text');
-    await run('notes.trash', { noteId: id.note, workspaceId: 'personal' });
-    await run('notes.restore', { noteId: id.note });
+    const markdown = `## Zażółć {color=blue align=center}\n\nzwykły **gruby** <u>pod</u> <span color="red" bg="yellow">kolor</span> \`kod\` [link](https://drime.cloud)\n\n> [!TIP] 💡\n> rada\n\n> cytat\n\n::: columns\n::: column 2\nlewa\n:::\n::: column\nprawa\n:::\n:::\n\n::: toggle ### Więcej\n- a\n\n  1. b\n- [x] c\n:::\n\n| A | B {bg=green} |\n|---|---|\n| 1 | 2 |\n\n\`\`\`js\nx\n\`\`\`\n\n[[toc]]\n\n---\n\n<br>`;
+    const page = (await done('drime_page_write', { title, workspace: 'personal', markdown, icon: '📘', cover: 'ocean' })).result.id;
+    id.pages.push(page);
+    const seen = (await done('drime_page_read', { page: title, workspace: 'personal' })).result;
+    need(seen.markdown === markdown && seen.icon === '📘' && seen.cover === 'ocean', `other page: ${seen.markdown}`);
+    need((await run('notes.search', { q: title })).result.notes.some((note) => note.id === page), 'not found by its title');
+    await done('drime_page_write', { page, edits: [{ old: 'rada', new: 'lepsza rada' }], title: `${title} b`, icon: '' });
+    await done('drime_page_write', { page, undo: true });
+    need((await done('drime_page_read', { page })).result.markdown === seen.markdown, 'undo gave another page');
+    const [version] = (await run('notes.versions', { noteId: page })).result.versions;
+    await run('notes.restoreVersion', { noteId: page, version: version.id });
+    id.pages.push((await done('drime_page_copy', { page, title: `${title} copy` })).result.id);
+    await run('notes.trash', { noteId: page, workspaceId: 'personal' });
+    await run('notes.restore', { noteId: page });
   });
   if (!process.env.DRIME_BASE_URL) {
     await check('overviews answer', async () => {
@@ -172,10 +179,10 @@ try {
   console.error(error.message);
   results.push(['run', 'FAILED', error.message, 0]);
 } finally {
-  if (id.note) {
-    await check('cleanup of the note', async () => {
-      await direct.request({ method: 'DELETE', path: `/v1/notes/${id.note}`, query: { workspaceId: 0 } });
-      await direct.request({ method: 'DELETE', path: `/v1/notes/${id.note}/force` });
+  for (const page of id.pages) {
+    await check('cleanup of a page', async () => {
+      await direct.request({ method: 'DELETE', path: `/v1/notes/${page}`, query: { workspaceId: 0 } });
+      await direct.request({ method: 'DELETE', path: `/v1/notes/${page}/force` });
     });
   }
   if (root) {

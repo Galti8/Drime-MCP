@@ -114,3 +114,9 @@
 - F8: `scripts/eval-agents.mjs`, `scripts/test-live-load.mjs`, research/13.
 - Pozostałość na koncie: jedna notatka „drime-mcp-test” w starym systemie notatek, której nie udało się usunąć przez API.
 - **Następny krok:** Claude Desktop, agent w OpenCode, potem F9 (publikacja, za zgodą użytkownika).
+
+### Strony (2026-12-22)
+
+- Nowe narzędzia `drime_page_read`, `drime_page_write`, `drime_page_copy`; zastąpiły `notes.get/create/rename/replaceText`. Doszły `notes.versions` i `notes.restoreVersion`. Nowa zależność: `marked` (bez własnych zależności).
+- Wyniki: testy lokalne 117/117, na żywo 29/29. Test praktyczny: kopia prawdziwej instrukcji w innym workspace, nowy układ odczytany z powrotem bez różnic, oryginał bez zmian.
+- Do zrobienia: testy z DeepSeekiem przez Command Code (`cmdc mcp add-json`, osobny profil, tylko atrapa Drime) i zadania o stronach w `scripts/eval-agents.mjs`; wygląd stron w aplikacji ocenia człowiek.

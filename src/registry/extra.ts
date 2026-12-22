@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { DrimeError } from '../http/errors.ts';
 import { listAll } from '../http/paginate.ts';
+import { same, type Block } from '../pages/markdown.ts';
 import { entryId, entryIds, id, model, orMissing, page, text, workspaceId, type Entry } from './fields.ts';
 import type { OpContext, Operation, Verify } from './types.ts';
 
@@ -41,21 +42,6 @@ const note = async ({ client, signal }: OpContext, which: unknown): Promise<Entr
   ((await orMissing(client.request({ path: `/v1/notes/${which}`, signal }))) as Entry | undefined)?.note;
 const inTrash = async ({ client, signal }: OpContext, which: unknown, workspace: unknown) =>
   ((await client.request({ path: '/v1/notes/trash', query: { workspaceId: workspace as number }, signal })) as { notes: Entry[] }).notes.some((item) => item.id === which);
-/** Drime keeps a note as a list of blocks; one paragraph per line is enough for text. */
-const noteText = z.string().max(100_000).describe('Plain text; every line becomes a paragraph')
-  .transform((all) => all.split(/\r?\n/).map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line, styles: {} }] : [] })));
-const words = (value: string) => value.split(/\s+/).filter(Boolean).join(' ');
-const noteSays: Verify = async (ctx, result) => {
-  const now = await note(ctx, ctx.params.noteId ?? result?.note?.id);
-  const checks = [];
-  if (ctx.params.title !== undefined) checks.push({ check: 'the note has this title', ok: now?.title === ctx.params.title });
-  if (ctx.params.content !== undefined) {
-    const wanted = (ctx.params.content as { content: { text: string }[] }[]).map(({ content }) => content[0]?.text ?? '').join('\n');
-    checks.push({ check: 'the note has this text', ok: words(now?.plain_text ?? '') === words(wanted) });
-  }
-  return checks;
-};
-
 export const EXTRA: Operation[] = [
   // Overviews
   {
@@ -184,62 +170,49 @@ export const EXTRA: Operation[] = [
 
   // Notes
   {
-    id: 'notes.list', title: 'List notes', keywords: 'notes notatki lista',
-    description: 'Notes of one workspace, without their text.',
+    id: 'notes.list', title: 'List notes', keywords: 'notes pages notatki strony lista',
+    description: 'Notes, called pages in the app, of one workspace. drime_page_read shows one, drime_page_write creates or changes one.',
     method: 'GET', path: '/v1/notes', inQuery: { workspaceId }, scope, risk: 'read', example: {},
   },
   {
-    id: 'notes.search', title: 'Search notes', keywords: 'search find note szukaj znajdź w notatkach notatkę',
+    id: 'notes.search', title: 'Search notes', keywords: 'search find note page szukaj znajdź w notatkach notatkę stronę',
     description: 'Finds notes by words in the title or text.',
     method: 'GET', path: '/v1/notes/search', inQuery: { q: text }, scope, risk: 'read', example: { q: 'shopping' },
   },
   {
-    id: 'notes.get', title: 'Read a note', keywords: 'note read notatka przeczytaj pokaż',
-    description: 'Title and text of one note.',
-    method: 'GET', path: '/v1/notes/{noteId}', inPath: { noteId }, scope, risk: 'read', example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
-  },
-  {
-    id: 'notes.create', title: 'Create a note', keywords: 'new note write notatka utwórz zapisz nowa',
-    description: 'Creates a note with a title and text.',
-    method: 'POST', path: '/v1/notes', inBody: { workspaceId, title: text, content: noteText.optional() }, scope, risk: 'write', example: { title: 'Ideas', content: 'First idea' },
-    verify: async (ctx, result) => (result?.note?.id ? noteSays(ctx, result) : undefined),
-  },
-  {
-    id: 'notes.rename', title: 'Rename a note', keywords: 'rename title note zmień tytuł nazwę notatki',
-    description: 'Changes the title of a note.',
-    method: 'PUT', path: '/v1/notes/{noteId}', inPath: { noteId }, inBody: { title: text }, scope, risk: 'write', idempotent: true,
-    example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d', title: 'Better ideas' }, verify: noteSays,
-  },
-  {
-    id: 'notes.replaceText', title: 'Replace the text of a note', keywords: 'edit change append note text edytuj dopisz zmień treść notatki',
-    description: 'Puts new text in place of everything in the note. Pictures, lists and formatting are lost. To add something, read the note first and send the old text with the new.',
-    method: 'PUT', path: '/v1/notes/{noteId}', inPath: { noteId }, inBody: { content: noteText }, scope, risk: 'destructive', idempotent: true,
-    example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d', content: 'New text' },
-    preview: async (ctx) => {
-      const now = await note(ctx, ctx.params.noteId);
-      if (!now) throw new DrimeError('NOT_FOUND', 'There is no such note');
-      return [`everything in the note "${now.title}": ${String(now.plain_text ?? '').slice(0, 300) || '(no plain text)'}`];
-    },
-    verify: noteSays,
-  },
-  {
-    id: 'notes.trashed', title: 'List notes in the trash', keywords: 'trash deleted notes kosz usunięte notatki',
+    id: 'notes.trashed', title: 'List notes in the trash', keywords: 'trash deleted notes pages kosz usunięte notatki strony',
     description: 'Deleted notes of one workspace. They have their own trash.',
     method: 'GET', path: '/v1/notes/trash', inQuery: { workspaceId }, scope, risk: 'read', example: {},
   },
   {
-    id: 'notes.trash', title: 'Move a note to the trash', keywords: 'delete remove note usuń skasuj notatkę',
+    id: 'notes.trash', title: 'Move a note to the trash', keywords: 'delete remove note page usuń skasuj notatkę stronę',
     description: 'Moves a note to the trash of the notes; notes.restore brings it back.',
     method: 'DELETE', path: '/v1/notes/{noteId}', inPath: { noteId }, inQuery: { workspaceId }, scope, risk: 'write', idempotent: true, example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
     verify: async (ctx) => [{ check: 'the note is in the trash', ok: await inTrash(ctx, ctx.params.noteId, ctx.params.workspaceId) }],
   },
   {
-    id: 'notes.restore', title: 'Restore a note from the trash', keywords: 'restore undelete note przywróć notatkę z kosza',
+    id: 'notes.restore', title: 'Restore a note from the trash', keywords: 'restore undelete note page przywróć notatkę stronę z kosza',
     description: 'Brings a deleted note back.',
     method: 'POST', path: '/v1/notes/{noteId}/restore', inPath: { noteId }, scope, risk: 'write', idempotent: true, example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
     verify: async (ctx) => {
       const now = await note(ctx, ctx.params.noteId);
       return [{ check: 'the note is back', ok: now !== undefined && !now.deleted_at }];
+    },
+  },
+  {
+    id: 'notes.versions', title: 'List versions of a note (page)', keywords: 'versions history page note wersje historia strony notatki',
+    description: 'Earlier states of a page. Drime saves one only now and then, not at every change.',
+    method: 'GET', path: '/v1/notes/{noteId}/versions', inPath: { noteId }, scope, risk: 'read', example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
+  },
+  {
+    id: 'notes.restoreVersion', title: 'Bring back a version of a note (page)', keywords: 'restore undo version page note cofnij przywróć wersję strony notatki',
+    description: 'Puts an earlier state of a page back. Drime saves the present state as a version first.',
+    method: 'POST', path: '/v1/notes/{noteId}/versions/{version}/restore', inPath: { noteId, version: z.uuid().describe('Version id from notes.versions') }, scope, risk: 'write',
+    example: { noteId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d', version: '1c0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
+    verify: async (ctx) => {
+      const { content } = (await ctx.client.request({ path: `/v1/notes/${ctx.params.noteId}/versions/${ctx.params.version}`, signal: ctx.signal })) as { content: Block[] };
+      const now = await note(ctx, ctx.params.noteId);
+      return [{ check: 'the page looks like that version', ok: same(JSON.parse(now?.content_json ?? '[]'), content) }];
     },
   },
 ];

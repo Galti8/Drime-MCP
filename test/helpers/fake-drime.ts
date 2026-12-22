@@ -34,12 +34,13 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
   const comments = new Map<number, any>();
   const notes = new Map<string, any>();
+  let clock = 0;
   const history = new Map<number, any[]>();
   let next = 100;
   const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++, content = '0123456789') => {
@@ -188,18 +189,29 @@ export async function fakeDrime(t: TestContext) {
       }
       if (route.startsWith('/v1/notes')) {
         const [, which, action] = route.match(/^\/v1\/notes\/?([^/]*)\/?(.*)$/)!;
-        const plain = (blocks: any[]) => blocks.map(({ content }) => content[0]?.text ?? '').join('\n');
+        const plain = (blocks: any[]): string => blocks.map(({ content, children = [] }) => [(Array.isArray(content) ? content : []).map(({ text }) => text ?? '').join(''), plain(children)].join('\n')).join('\n').trim();
         if (which === 'trash') return { json: { notes: [...notes.values()].filter((note) => note.deleted_at) } };
         if (which === 'search') return { json: { notes: [...notes.values()].filter((note) => note.title.includes(searchParams.get('q'))) } };
-        if (!which && method === 'GET') return { json: { notes: [...notes.values()].filter((note) => !note.deleted_at) } };
+        if (!which && method === 'GET') return { json: { notes: [...notes.values()].filter((note) => !note.deleted_at && note.workspace_id === Number(searchParams.get('workspaceId'))) } };
         const note = which ? notes.get(which) : { id: randomUUID(), workspace_id: json.workspaceId, plain_text: '', content_json: '[]', deleted_at: null };
         if (!note) return missing;
+        const old = action.match(/^versions\/?([^/]*)\/?(.*)$/);
+        const versions = (note.versions ??= []);
+        if (old && !old[1]) return { json: { versions: versions.map(({ id }: any) => ({ id })) } };
+        const version = old && versions.find(({ id }: any) => id === old[1]);
+        if (old && !version) return missing;
+        if (version && !old[2]) return { json: { version: { id: version.id }, content: JSON.parse(version.content) } };
+        if (version) json.content = JSON.parse(version.content);
         notes.set(note.id, note);
         if (action === 'force') return notes.delete(note.id), ok;
         if (verb === 'DELETE') return (note.deleted_at = 'now'), ok;
         if (action === 'restore') note.deleted_at = null;
         if (json.title) note.title = json.title;
-        if (json.content) Object.assign(note, { plain_text: plain(json.content), content_json: JSON.stringify(json.content) });
+        for (const key of ['icon', 'cover']) if (json[key] !== undefined) note[key] = json[key];
+        if (verb !== 'GET') note.updated_at = `t${++clock}`;
+        // Like Drime: the first change saves a version, the ones right after it do not.
+        if (json.content && which && (version || versions.length === 0)) versions.unshift({ id: randomUUID(), content: note.content_json });
+        if (json.content) Object.assign(note, { plain_text: plain(json.content), content_json: trouble.pageLost ? '[]' : JSON.stringify(json.content) });
         return { json: { note, content: [] } };
       }
       const folder = route.match(/^\/folders\/(\w+)\/(count|path)$/);
