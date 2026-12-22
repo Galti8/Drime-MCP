@@ -486,6 +486,13 @@ Cel: agent przegląda folder filmów, sprawdza i podłącza napisy, robi podsumo
 - Podłączane jest tylko to, co pasuje jednoznacznie i nie ma błędów. Wersje pionowe (inna nazwa) i pliki wątpliwe czekają na decyzję użytkownika (`pairs`).
 - Podłączonych napisów narzędzie nie zmienia i nie dubluje. Podsumowanie trafia na stronę, do tabeli albo do nowego pliku.
 
+### F6b. Własne czynności użytkownika (wymaganie użytkownika; ZROBIONE 2026-12-22)
+Serwer daje podstawy, a sposoby pracy konkretnej osoby („podsumuj”, „porządki”) nie trafiają do kodu, tylko do jej ustawień.
+- `drime_routine` (list, get, save, delete): instrukcje dla agenta, jeden plik Markdown na czynność w `<config>/routines`.
+- Nazwy i opisy są w instrukcjach serwera i w `drime_status`, więc każda sesja je zna.
+- Zapis i usunięcie za zgodą, po pokazaniu całej treści: późniejsze sesje będą jej słuchać. Czynność nie zastępuje zgody na usuwanie.
+- Czynność to opis kroków, a nie program. Kroki bez udziału modelu: dopiero gdy okażą się potrzebne.
+
 ### F7. Klienci i dokumentacja (≈ 1 dzień)
 - README (EN) + README.pl.md: czym jest, instalacja (`npx -y drime-mcp setup`), utworzenie tokenu z minimalnymi uprawnieniami,
   bezpieczeństwo (co chroni, czego nie: ADR-0007 pkt 6; nie zezwalać na stałe na `drime_upload`, `drime_download`,

@@ -122,12 +122,12 @@ async function read(op: Operation, ctx: OpContext, workspace: Chosen | undefined
 const shown = new Set<string>();
 
 /**
- * Lets the user decide about something that cannot be undone. Returns undefined after a yes, otherwise what the tool has to answer.
+ * Lets the user decide about something that cannot be undone or that lasts. Returns undefined after a yes, otherwise what the tool has to answer.
  * Without a client that can ask, the model gets a preview and has to come back with confirm: true. `target` tells apart entries that look the same.
  */
-export async function approve({ server, mcp }: Call, action: string, title: string, lines: string[], target: unknown, confirm?: boolean): Promise<Reply | undefined> {
+export async function approve({ server, mcp }: Call, action: string, question: string, lines: string[], target: unknown, confirm?: boolean): Promise<Reply | undefined> {
   const more = lines.length > 20 ? `\n... and ${lines.length - 20} more` : '';
-  const answer = await confirmWithUser(server, mcp, `${title}? This cannot be undone.\n${lines.slice(0, 20).join('\n')}${more}`);
+  const answer = await confirmWithUser(server, mcp, `${question}\n${lines.slice(0, 20).join('\n')}${more}`);
   if (answer.status === 'pending') return answer.result;
   if (answer.status === 'declined') throw new DrimeError('DECLINED', 'Nothing was changed');
   if (answer.status === 'accepted') return undefined;
@@ -167,7 +167,7 @@ export async function execute(call: Call, op: Operation, input: Params, { confir
 
   if (op.preview) {
     const lines = await op.preview(ctx);
-    const stop = approved ? undefined : await approve(call, op.id, op.title, lines, params, confirm);
+    const stop = approved ? undefined : await approve(call, op.id, `${op.title}? This cannot be undone.`, lines, params, confirm);
     if (stop) return stop;
   }
   // The journal is for people, so it holds names; after a deletion they could not be looked up any more.

@@ -148,9 +148,10 @@ export async function showFilms({ client, mcp }: Call, { folder, workspace, text
   const rows = part.map((placed) => {
     const film = studied.get(placed)!;
     const { entry, duration, tracks } = film;
+    const video = entry.video_metadata;
     const speech = text && (film.files.find(({ language }) => language === text)?.cues ?? parseCues(String(tracks.find(({ language }) => language === text)?.content ?? '')).cues);
     return {
-      film: name(placed), id: entry.id, made: day(entry.captured_at), uploaded: day(entry.created_at), duration: duration ? clock(duration) : undefined,
+      film: name(placed), id: entry.id, made: day(entry.captured_at), uploaded: day(entry.created_at), duration: duration ? clock(duration) : undefined, ...(video && video.height > video.width ? { vertical: true } : {}),
       linkedSubtitles: linked(tracks).map(({ track_id, language, label, is_default, status }) => ({ trackId: track_id, language, ...(label ? { label } : {}), ...(is_default ? { default: true } : {}), ...(status === 'ready' ? {} : { status }) })),
       files: film.files.map((file) => ({ file: name(file), id: file.entry.id, language: file.language, state: stateOf(file, tracks), ...(file.problems.length ? { problems: file.problems } : {}) })),
       ...(text ? { text: speech ? spoken(speech) : '' } : {}),

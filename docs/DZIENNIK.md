@@ -135,3 +135,9 @@
 - Wyniki: testy lokalne 140/140, na żywo wszystkie sprawdzenia zielone, zadania agenta (Haiku) 21/21. Zadanie z napisami raz się nie powiodło (agent podłączył mniej i zapytał); po doprecyzowaniu opisu 3 z 3.
 - Odczyt prawdziwego folderu (34 filmy, 36 plików napisów, 8 s): wszystkie pliki dopasowane, nic nie zmieniono.
 - **Następny krok:** Claude Desktop, agent w OpenCode, F9.
+
+### Własne czynności (2026-12-22)
+- Nowe `drime_routine` (razem 25 narzędzi), `src/config/routines.ts`; `drime_films` oznacza filmy pionowe. Zasady: PLAN F6b.
+- Użytkownik: „podsumuj” to jego własna czynność (strona z tabelą filmów i liczbami), nie funkcja serwera. Zapisana w jego ustawieniach; przykład w `scripts/eval-agents.mjs`.
+- Testy lokalne 143/143; zadania agenta 22-24 (zapis, użycie, „podsumuj”). Próba na prawdziwym folderze: strona próbna w workspace testowym.
+- **Następny krok:** Claude Desktop, agent w OpenCode, F9.

@@ -40,7 +40,7 @@ async function course(t: Parameters<typeof start>[0]) {
   add('Pionowe', 30, 0, 'folder', 32);
   Object.assign(add('(01 (Wstęp_1) Czym jest żagiel.mp4', 30, 0, 'video', 40), { video_metadata: { duration: 62.4 }, captured_at: '2026-11-06T12:00:00.000000Z', created_at: '2026-11-07T12:00:00.000000Z' });
   add('(02(Wstęp_2) Gdzie jest ster.mp4', 30, 0, 'video', 41);
-  add('TikTok_(Wstęp_1) Czym jest żagiel.mp4', 32, 0, 'video', 42);
+  Object.assign(add('TikTok_(Wstęp_1) Czym jest żagiel.mp4', 32, 0, 'video', 42), { video_metadata: { duration: 40, width: 1080, height: 1920 } });
   add('PL (Wstęp_1)  Czym jest żagiel.srt', 31, 0, 'text', 50, PL);
   add('EN (Wstęp_1)  Czym jest żagiel.srt', 31, 0, 'text', 51, EN);
   add('PL (Wstęp_2)  Gdzie jest ster.srt', 31, 0, 'text', 52, EN);
@@ -60,6 +60,7 @@ test('the films of a folder are shown with dates, length, subtitles and what is 
   assert.equal(first.text, 'Dzień dobry, źródło światła Żółta łódź płynie');
   assert.match(second.files[0].problems.join(), /looks like "en"/);
   assert.deepEqual([vertical.film, vertical.files], ['Pionowe/TikTok_(Wstęp_1) Czym jest żagiel.mp4', []]);
+  assert.deepEqual([first.vertical, vertical.vertical], [undefined, true]);
   assert.equal(writes().length, 0);
 });
 

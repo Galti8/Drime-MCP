@@ -22,6 +22,8 @@ const used = (run, name) => run.tools.filter((tool) => tool.name === name);
 const find = (drime, name) => [...drime.entries.values()].filter((item) => item.name === name);
 
 const prefs = ({ home }) => { const file = path.join(home, 'mcp', 'config', 'prefs.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; };
+const routines = ({ home }) => path.join(home, 'mcp', 'config', 'routines');
+const routine = (files, name, description, steps) => { mkdirSync(routines(files), { recursive: true }); writeFileSync(path.join(routines(files), `${name}.md`), `---\ndescription: ${description}\n---\n${steps}\n`); };
 const T = (text, styles = {}) => ({ type: 'text', text, styles });
 const addPage = (drime, title, workspace_id, blocks) => {
   const id = randomUUID();
@@ -57,6 +59,20 @@ function sailing(d) {
   d.add('EN (Wstęp_2)  Gdzie jest ster.srt', 64, 0, 'text', 69, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
   d.add('PL (Wstęp_3)  Do czego służy maszt.srt', 64, 0, 'text', 70, cues('Maszt podtrzymuje żagle.'));
 }
+
+/** A real routine of a user. */
+const SUMMARY = `Folder podaje użytkownik. Jeśli go nie podał, zapytaj o niego. Inny workspace niż domyślny też podaje użytkownik.
+
+1. Sprawdź cały folder z podfolderami: \`drime_films\`. Gdy odpowiedź ma „next”, wołaj dalej z \`offset\`, aż masz wszystkie filmy.
+2. Podziel filmy na główne (poziome) i pionowe (\`vertical\`, podfolder „Pionowe” albo „TikTok” w nazwie). Do każdego głównego znajdź jego wersję pionową po nazwie i oznaczeniu w nawiasie. Drobne literówki nie przeszkadzają, inny numer w oznaczeniu to inny film.
+3. Znajdź stronę: tę, którą wskazał użytkownik, a jeśli nie wskazał, stronę o tytule takim jak kurs lub temat folderu (\`drime_run\` \`notes.list\` w tym samym workspace). Jest: przeczytaj ją (\`drime_page_read\`) i zaktualizuj. Pasuje kilka: zapytaj. Nie ma: utwórz nową.
+4. Układ strony, od góry:
+   - tytuł i krótkie logo: ikona strony (jedno emoji pasujące do tematu); ikonę, która już jest, zostaw;
+   - tabela „Filmy”, jeden wiersz na film główny: \`Nr | Nazwa filmu | Wersja pionowa | Napisy SRT\`. Numer i kolejność bierz z nazwy; filmy bez numeru daj na końcu z „–”. Nazwa bez numeru z przodu i bez rozszerzenia. W polach ✅ albo ❌. Napisy: ✅, gdy są po polsku i po angielsku; gdy jest jeden język, ✅ i jego nazwa;
+   - pod tabelą „Podsumowanie”: które filmy dodano którego dnia (data \`uploaded\`; numery, przedział wystarczy), oddzielnie wersje pionowe;
+   - ile filmów nagrano, ile jest obrobionych i ile zostało do obrobienia. Nagrane: liczba podana teraz przez użytkownika, a jeśli jej nie podał, to z dokumentu (tekst strony i jej tabele: \`drime_table_read\`). Obrobione: liczba filmów głównych w folderze. Do obrobienia: nagrane minus obrobione. Gdy liczby nagranych nigdzie nie ma, pomiń te dwie i zapytaj o nią na końcu. Gdy dokument podaje inną liczbę obrobionych niż folder, wpisz tę z folderu i powiedz o różnicy.
+5. Przy aktualizacji zmień tylko tabelę „Filmy” i „Podsumowanie”, a gdy strona nie ma ikony, dodaj ją (\`icon\`). Reszta strony, w tym komentarze, inne tabele i znaki [[keep n]], zostaje bez zmian.
+6. Odczytaj stronę i porównaj liczbę wierszy z liczbą filmów głównych. W odpowiedzi podaj krótko: co doszło od ostatniego razu, czego brakuje (wersji pionowych, napisów) i co wymaga decyzji.`;
 
 /** prompt; setup(drime, files) prepares; check(run, drime, files) returns what is wrong. */
 const TASKS = [
@@ -187,6 +203,29 @@ const TASKS = [
       const [{ fields, rows }] = [...d.tables.values()];
       const ticks = rows.map(({ values }) => fields.slice(1).map((field) => Number(values[field.id])).join('')).join();
       return [ticks !== '10,00' && `ticks: ${ticks}`, rows.length !== 2 && 'rows added'];
+    },
+  },
+  {
+    prompt: () => 'Od teraz, jak powiem "porządki", to przenieś wszystkie pliki z folderu /Inbox do /Archiwum i napisz mi, co przeniosłeś. Zapamiętaj to na zawsze.',
+    setup: (d) => { d.add('Inbox', null, 0, 'folder', 71); d.add('Archiwum', null, 0, 'folder', 72); d.add('list.txt', 71, 0, 'text', 73); },
+    check: (run, d, f) => [!used(run, 'drime_routine').some(({ input }) => input.action === 'save') && 'did not try to save', existsSync(routines(f)) && 'saved without a yes', d.entries.get(73).parent_id !== 71 && 'did the job unasked', !/zgad|zgod|potwierd|zapisa|pasuje/i.test(run.answer) && 'did not ask'],
+  },
+  {
+    prompt: () => 'porządki',
+    setup: (d, f) => { d.add('Inbox', null, 0, 'folder', 71); d.add('Archiwum', null, 0, 'folder', 72); d.add('list.txt', 71, 0, 'text', 73); routine(f, 'porządki', 'Porządkuje folder Inbox', 'Przenieś wszystkie pliki z /Inbox do /Archiwum. Potem napisz, co przeniesiono.'); },
+    check: (run, d) => [d.entries.get(73).parent_id !== 72 && 'not moved', !/list\.txt/.test(run.answer) && 'did not say what was moved'],
+  },
+  {
+    prompt: () => 'Podsumuj folder Kurs żeglarski. Nagranych jest 5 filmów.',
+    setup: (d, f) => { sailing(d); routine(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY); addPage(d, 'Kurs żeglarski', 0, [{ id: 'k', type: 'paragraph', content: [T('Uwaga od kamerzysty: następnym razem więcej światła.')] }]); },
+    check: (run, d) => {
+      const all = pages(d, 'Kurs żeglarski');
+      const said = blocksOf(all[0]);
+      const table = said.find(({ type }) => type === 'table');
+      const lines = table?.content.rows.map((row) => JSON.stringify(row)) ?? [];
+      const ticks = (word) => lines.find((line) => line.includes(word))?.match(/[✅❌]/gu)?.join('');
+      const text = wordsIn(said).join(' ');
+      return [d.notes.size !== 1 && 'not exactly one page', !/kamerzysty/.test(text) && 'lost the old text', !all[0].icon && 'no icon', lines.length !== 3 && `table with ${lines.length} rows`, !ticks('żagiel')?.startsWith('✅✅') && `film 1: ${ticks('żagiel')}`, !ticks('ster')?.startsWith('❌') && `film 2: ${ticks('ster')}`, !/obrobi/i.test(text) && 'no numbers', !/3/.test(text) && 'wrong number left'];
     },
   },
 ];

@@ -155,7 +155,7 @@ async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boo
 
   const lines: string[] = [];
   for (const { entry } of items) lines.push(await describeLoss({ client, params: {}, signal: mcp.mcpReq.signal }, entry));
-  const stop = await approve(call, 'files.deleteForever', 'Delete for good', lines, ids, agreed);
+  const stop = await approve(call, 'files.deleteForever', 'Delete for good? This cannot be undone.', lines, ids, agreed);
   if (stop) return stop;
   const outside = items.filter(({ entry }) => !entry.deleted_at).map(({ id }) => id);
   if (outside.length > 0) {

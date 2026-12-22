@@ -27,7 +27,7 @@ export interface FakeEntry {
   tags?: { id: number; name: string }[];
   captured_at?: string;
   created_at?: string;
-  video_metadata?: { duration: number };
+  video_metadata?: { duration: number; width?: number; height?: number };
   users?: { id: number; display_name: string; email: string; owns_entry: boolean }[];
 }
 
