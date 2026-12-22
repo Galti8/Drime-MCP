@@ -30,7 +30,7 @@ export interface Operation {
   description: string;
   /** English and Polish words people use for it. */
   keywords: string;
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   override?: 'header' | 'query';
   /** Parameters by where they travel; the names are Drime's own. */

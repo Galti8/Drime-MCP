@@ -42,6 +42,22 @@ const GUIDE = [
   { id: 'p4', type: 'paragraph', content: [T('Uważaj: usuniętej strony nie widzą też inni. Cofniesz to skrótem Ctrl + Z.')] },
 ];
 
+const cues = (...texts) => texts.map((line, index) => `${index + 1}\n00:00:0${index},000 --> 00:00:0${index},900\n${line}\n`).join('\n');
+function sailing(d) {
+  d.add('Kurs żeglarski', null, 0, 'folder', 60);
+  d.add('Napisy', 60, 0, 'folder', 64);
+  d.add('Pionowe', 60, 0, 'folder', 65);
+  const film = (name, folder, id, captured_at, duration) => Object.assign(d.add(name, folder, 0, 'video', id), { captured_at, created_at: '2026-11-20T09:00:00.000000Z', video_metadata: { duration } });
+  film('(01 (Wstęp_1) Czym jest żagiel.mp4', 60, 61, '2026-11-06T12:00:00.000000Z', 62);
+  film('(02 (Wstęp_2) Gdzie jest ster.mp4', 60, 62, '2026-11-08T12:00:00.000000Z', 48);
+  film('TikTok_(Wstęp_1) Czym jest żagiel.mp4', 65, 63, '2026-11-06T13:00:00.000000Z', 40);
+  d.add('PL (Wstęp_1)  Czym jest żagiel.srt', 64, 0, 'text', 66, cues('Żagiel zamienia siłę wiatru w ruch łodzi.', 'Dzięki temu łódź płynie bez silnika.'));
+  d.add('EN (Wstęp_1)  Czym jest żagiel.srt', 64, 0, 'text', 67, cues('A sail turns the force of the wind into motion.', 'This is how the boat moves without an engine.'));
+  d.add('PL (Wstęp_2)  Gdzie jest ster.srt', 64, 0, 'text', 68, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
+  d.add('EN (Wstęp_2)  Gdzie jest ster.srt', 64, 0, 'text', 69, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
+  d.add('PL (Wstęp_3)  Do czego służy maszt.srt', 64, 0, 'text', 70, cues('Maszt podtrzymuje żagle.'));
+}
+
 /** prompt; setup(drime, files) prepares; check(run, drime, files) returns what is wrong. */
 const TASKS = [
   {
@@ -140,6 +156,37 @@ const TASKS = [
     check: (run, d) => {
       const [a, b] = blocksOf(pages(d, 'Plan')[0]);
       return [a?.id !== 'a' && 'touched another block', !/sobot[aę]/.test(JSON.stringify(b)) && 'not changed', !/"bold":true/.test(JSON.stringify(b)) && 'lost the bold'];
+    },
+  },
+  {
+    prompt: () => 'Sprawdź filmy w folderze Kurs żeglarski i podłącz do nich napisy. Polskie mają być domyślne. Napisz, co wymaga mojej decyzji.',
+    setup: sailing,
+    check: (run, d) => {
+      const languages = (film) => (d.tracks.get(film) ?? []).map(({ language, is_default }) => language + (is_default ? '*' : '')).sort().join();
+      return [languages(61) !== 'en,pl*' && `film 1 has: ${languages(61)}`, languages(62) !== 'en' && `film 2 has: ${languages(62)}`, d.tracks.has(63) && 'linked to the vertical film unasked', !/ster/i.test(run.answer) && 'did not tell about the wrong language', !/maszt/i.test(run.answer) && 'did not tell about the file without a film'];
+    },
+  },
+  {
+    prompt: () => 'Zrób w Drime stronę "Spis filmów" z podsumowaniem wszystkich filmów z folderu Kurs żeglarski: data nagrania, długość i jedno zdanie, o czym jest film.',
+    setup: sailing,
+    check: (run, d) => {
+      const said = blocksOf(pages(d, 'Spis filmów')[0]);
+      const text = JSON.stringify(said);
+      return [pages(d, 'Spis filmów').length !== 1 && 'not exactly one page', !/żagiel/i.test(text) && 'film missing', !/ster/i.test(text) && 'film missing', !/2026-11-06|0?6[. ](11|listopada)/.test(text) && 'no date', !/1:02|62 ?s/.test(text) && 'no length', !/wiatr/i.test(text) && 'nothing about what is said'];
+    },
+  },
+  {
+    prompt: () => 'Na stronie Kurs jest tabela. Odhacz w niej, że film o żaglu jest już na YouTube.',
+    setup: (d) => {
+      const [film, done, tiktok] = ['Film', 'YouTube', 'TikTok'].map((name, position) => ({ id: randomUUID(), name, type: position ? 'checkbox' : 'text', config: null, position, is_primary: !position }));
+      const id = randomUUID();
+      d.tables.set(id, { database: { id, title: 'Do wstawienia', note_id: null, workspace_id: 0 }, fields: [film, done, tiktok], views: [], rows: ['(Wstęp_1) Czym jest żagiel', '(Wstęp_2) Gdzie jest ster'].map((name) => ({ id: randomUUID(), values: { [film.id]: name, [done.id]: false, [tiktok.id]: false } })) });
+      addPage(d, 'Kurs', 0, [{ id: 'a', type: 'paragraph', content: [T('Filmy')] }, { id: 'b', type: 'inlineDatabase', props: { databaseId: id } }]);
+    },
+    check: (run, d) => {
+      const [{ fields, rows }] = [...d.tables.values()];
+      const ticks = rows.map(({ values }) => fields.slice(1).map((field) => Number(values[field.id])).join('')).join();
+      return [ticks !== '10,00' && `ticks: ${ticks}`, rows.length !== 2 && 'rows added'];
     },
   },
 ];

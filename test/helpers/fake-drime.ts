@@ -25,6 +25,9 @@ export interface FakeEntry {
   content: string;
   color?: string | null;
   tags?: { id: number; name: string }[];
+  captured_at?: string;
+  created_at?: string;
+  video_metadata?: { duration: number };
   users?: { id: number; display_name: string; email: string; owns_entry: boolean }[];
 }
 
@@ -35,7 +38,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -43,6 +46,8 @@ export async function fakeDrime(t: TestContext) {
   const notes = new Map<string, any>();
   let clock = 0;
   const history = new Map<number, any[]>();
+  const tracks = new Map<number, any[]>();
+  const tables = new Map<string, any>();
   let next = 100;
   const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++, content = '0123456789') => {
     const entry = { id, name, type, workspace_id, parent_id, deleted_at: null, file_hash: null, file_name: `uuid-${id}`, hash: `h${id}`, file_size: Buffer.byteLength(content), content,
@@ -54,12 +59,13 @@ export async function fakeDrime(t: TestContext) {
   const upload = (name: string, parent: number | null, workspace: number, content: string) => {
     for (const old of [...entries.values()]) if (old.name === name && old.parent_id === parent && old.workspace_id === workspace && !old.deleted_at) {
       entries.delete(old.id);
-      const made = add(name, parent, workspace, 'text', next++, content);
+      const made = add(name, parent, workspace, kind(name), next++, content);
       history.set(made.id, [{ id: String(next++), name: null, restoredFrom: null, content: old.content }, ...(history.get(old.id) ?? [])]);
       return made;
     }
-    return add(name, parent, workspace, 'text', next++, content);
+    return add(name, parent, workspace, kind(name), next++, content);
   };
+  const kind = (name: string) => (name.endsWith('.mp4') ? 'video' : 'text');
   const removeTree = (id: number) => {
     entries.delete(id);
     for (const entry of [...entries.values()]) if (entry.parent_id === id) removeTree(entry.id);
@@ -188,6 +194,35 @@ export async function fakeDrime(t: TestContext) {
         if (version[2] === 'name') list.find((item) => item.id === String(json.versionId)).name = json.name;
         return { json: { current: { id: `live:${version[1]}`, restoredFrom: (entries.get(Number(version[1])) as any).from ?? null }, versions: list } };
       }
+      if (route.startsWith('/v1/note-databases')) {
+        const [, which, part, item] = route.match(/^\/v1\/note-databases\/?([^/]*)\/?([^/]*)\/?(.*)$/)!;
+        const view = (table: any) => ({ database: table.database, fields: table.fields, views: table.views });
+        if (!which && verb === 'GET') return { json: { databases: [...tables.values()].map(({ database }) => database).filter((one) => one.workspace_id === Number(searchParams.get('workspaceId') ?? 0)) } };
+        if (!which) {
+          const made = { database: { id: randomUUID(), title: json.title, note_id: json.note_id, workspace_id: json.workspaceId }, fields: [{ id: randomUUID(), name: 'Name', type: 'text', config: null, position: 0, is_primary: true }], views: [{ id: randomUUID() }], rows: [] };
+          tables.set(made.database.id, made);
+          return { json: view(made) };
+        }
+        const table = tables.get(which!);
+        if (!table) return missing;
+        if (!part && verb === 'DELETE') return tables.delete(which!), ok;
+        if (!part) return { json: view(table) };
+        if (item) {
+          const list = table[part!];
+          const at = list.findIndex((one: any) => one.id === item);
+          if (at === -1) return missing;
+          if (verb === 'DELETE') return list.splice(at, 1), ok;
+          // Anything is taken, as on the real one.
+          if (part === 'rows') Object.assign(list[at].values, json.values);
+          else Object.assign(list[at], json);
+          return { json: { [part!.slice(0, -1)]: list[at] } };
+        }
+        if (verb === 'GET') return { json: { rows: table.rows } };
+        if (part === 'rows' && trouble.rowsUntil === table.rows.length) return { status: 403 };
+        const made = part === 'rows' ? { id: randomUUID(), values: json.values } : { id: randomUUID(), config: [], ...json, position: table.fields.length, is_primary: false };
+        table[part!].push(made);
+        return { json: { [part!.slice(0, -1)]: made } };
+      }
       if (route.startsWith('/v1/notes')) {
         const [, which, action] = route.match(/^\/v1\/notes\/?([^/]*)\/?(.*)$/)!;
         const plain = (blocks: any[]): string => blocks.map(({ content, children = [] }) => [(Array.isArray(content) ? content : []).map(({ text }) => text ?? '').join(''), plain(children)].join('\n')).join('\n').trim();
@@ -233,6 +268,21 @@ export async function fakeDrime(t: TestContext) {
       if (route === '/s3/multipart/abort') return ok;
       const entry = entries.get(id);
       if (!entry) return missing;
+      const subtitles = route.match(/\/subtitles\/?(\d*)$/);
+      if (subtitles) {
+        const list = tracks.get(id) ?? [];
+        const one = list.find((track) => track.track_id === Number(subtitles[1]));
+        if (subtitles[1] && !one) return missing;
+        if (verb === 'PATCH') return Object.assign(one, json), { json: { track: one } };
+        if (verb === 'DELETE') return tracks.set(id, list.filter((track) => track !== one)), ok;
+        if (verb === 'GET') return { json: { tracks: list } };
+        const text = json.content ?? entries.get(json.entry_id)!.content;
+        if (!text.includes('-->')) return { status: 422, json: { message: 'That file could not be read as subtitles.' } };
+        // The same language twice makes a second track, as on the real one.
+        const track = { id: `track:${next}`, track_id: next++, language: json.language, label: json.label, is_default: json.is_default, source: 'upload', status: 'ready', content: `WEBVTT\n\n${text.replace(/\r/g, '').replace(/^\d+\n/gm, '').replace(/(\d),(\d{3})/g, '$1.$2')}` };
+        if (!trouble.trackLost) tracks.set(id, [...list, track]);
+        return { json: { track } };
+      }
       if (route.endsWith('/shareable-link')) {
         if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, hash: 'linkhash', ...linkSettings(json, {}) });
         if (verb === 'PUT') Object.assign(links.get(id)!, linkSettings(json, links.get(id)!));
@@ -261,5 +311,5 @@ export async function fakeDrime(t: TestContext) {
     }
     return act();
   });
-  return { ...mock, add, entries, tags, comments, notes, deleted, links, workspaces, trouble };
+  return { ...mock, add, entries, tags, comments, notes, tracks, tables, deleted, links, workspaces, trouble };
 }

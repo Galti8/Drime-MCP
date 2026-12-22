@@ -480,6 +480,12 @@ W kodzie: `drime_upload` przyjmuje folder (zawsze nowy folder, nigdy mieszanie z
   `npm run check:contract` (każda `verified-live` ma wiersz w dokumencie 12); `npm test` z mockami nowych tras.
 - **Wykonawca:** Haiku albo darmowy model (definicje + testy według wyników F5), recenzja Opus.
 
+### F6a. Filmy, napisy i tabele (wymaganie użytkownika; ZROBIONE 2026-12-22)
+Cel: agent przegląda folder filmów, sprawdza i podłącza napisy, robi podsumowanie z datami i odhacza postęp w dokumentacji.
+- `drime_films` (odczyt), `drime_subtitles` (podłączanie), `drime_table_read`, `drime_table_write`; operacje `subtitles.*` i `tables.*` w rejestrze.
+- Podłączane jest tylko to, co pasuje jednoznacznie i nie ma błędów. Wersje pionowe (inna nazwa) i pliki wątpliwe czekają na decyzję użytkownika (`pairs`).
+- Podłączonych napisów narzędzie nie zmienia i nie dubluje. Podsumowanie trafia na stronę, do tabeli albo do nowego pliku.
+
 ### F7. Klienci i dokumentacja (≈ 1 dzień)
 - README (EN) + README.pl.md: czym jest, instalacja (`npx -y drime-mcp setup`), utworzenie tokenu z minimalnymi uprawnieniami,
   bezpieczeństwo (co chroni, czego nie: ADR-0007 pkt 6; nie zezwalać na stałe na `drime_upload`, `drime_download`,

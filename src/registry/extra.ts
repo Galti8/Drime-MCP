@@ -42,6 +42,13 @@ const note = async ({ client, signal }: OpContext, which: unknown): Promise<Entr
   ((await orMissing(client.request({ path: `/v1/notes/${which}`, signal }))) as Entry | undefined)?.note;
 const inTrash = async ({ client, signal }: OpContext, which: unknown, workspace: unknown) =>
   ((await client.request({ path: '/v1/notes/trash', query: { workspaceId: workspace as number }, signal })) as { notes: Entry[] }).notes.some((item) => item.id === which);
+const track = async ({ client, params, signal }: OpContext): Promise<Entry | undefined> =>
+  ((await client.request({ path: `/file-entries/${params.entryId}/subtitles`, signal })) as { tracks: Entry[] }).tracks.find((item) => item.track_id === params.trackId);
+const trackId = id.describe('trackId from drime_films');
+const tableId = z.uuid().describe('Table id from tables.list or drime_table_read');
+const rows = async ({ client, params, signal }: OpContext): Promise<Entry[]> => ((await client.request({ path: `/v1/note-databases/${params.tableId}/rows`, signal })) as { rows: Entry[] }).rows;
+const table = ({ client, params, signal }: OpContext) => orMissing(client.request({ path: `/v1/note-databases/${params.tableId}`, signal }) as Promise<Entry>);
+
 export const EXTRA: Operation[] = [
   // Overviews
   {
@@ -214,5 +221,60 @@ export const EXTRA: Operation[] = [
       const now = await note(ctx, ctx.params.noteId);
       return [{ check: 'the page looks like that version', ok: same(JSON.parse(now?.content_json ?? '[]'), content) }];
     },
+  },
+
+  // Subtitles of films; drime_subtitles links new ones
+  {
+    id: 'subtitles.update', title: 'Change linked subtitles of a film', keywords: 'subtitles default language label captions napisy domyślne język etykieta zmień filmu',
+    description: 'Changes the language, the label or the default of subtitles that are linked to a film. The text stays.',
+    method: 'PATCH', path: '/file-entries/{entryId}/subtitles/{trackId}', inPath: { entryId, trackId },
+    inBody: { language: z.string().regex(/^[a-z]{2}$/).describe('Like pl; send the present one to keep it'), label: z.string().max(100).nullable(), is_default: z.boolean() },
+    scope, risk: 'write', idempotent: true, example: { entryId: 123, trackId: 5, language: 'pl', label: null, is_default: true },
+    verify: async (ctx) => {
+      const now = await track(ctx);
+      return [{ check: 'the subtitles have these settings', ok: now !== undefined && ['language', 'label', 'is_default'].every((key) => now[key] === ctx.params[key]) }];
+    },
+  },
+  {
+    id: 'subtitles.delete', title: 'Remove linked subtitles from a film', keywords: 'delete remove subtitles captions usuń odłącz odepnij napisy filmu',
+    description: 'Takes subtitles off a film for everyone. An .srt file they came from stays in Drime.',
+    method: 'DELETE', path: '/file-entries/{entryId}/subtitles/{trackId}', inPath: { entryId, trackId }, scope, risk: 'destructive', idempotent: true, example: { entryId: 123, trackId: 5 },
+    preview: async (ctx) => {
+      const [now, film] = [await track(ctx), await model(ctx, ctx.params.entryId)];
+      if (!now) throw new DrimeError('NOT_FOUND', 'This film has no such subtitles');
+      return [`the "${now.language}" subtitles of "${film.name}"`];
+    },
+    verify: async (ctx) => [{ check: 'the subtitles are gone', ok: (await track(ctx)) === undefined }],
+  },
+
+  // Tables on pages; drime_table_read and drime_table_write do the rest
+  {
+    id: 'tables.list', title: 'List tables (databases)', keywords: 'tables databases tabele bazy danych lista',
+    description: 'Tables on the pages of one workspace.',
+    method: 'GET', path: '/v1/note-databases', inQuery: { workspaceId }, scope, risk: 'read', example: {},
+  },
+  {
+    id: 'tables.deleteRow', title: 'Delete a row of a table', keywords: 'delete remove row table database usuń skasuj wiersz z tabeli bazy',
+    description: 'Deletes one row for good.',
+    method: 'DELETE', path: '/v1/note-databases/{tableId}/rows/{rowId}', inPath: { tableId, rowId: z.uuid().describe('Row id from drime_table_read') }, scope, risk: 'destructive', idempotent: true,
+    example: { tableId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d', rowId: '1c0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
+    preview: async (ctx) => {
+      const [now, row] = [await table(ctx), (await rows(ctx)).find((item) => item.id === ctx.params.rowId)];
+      if (!now || !row) throw new DrimeError('NOT_FOUND', 'This table has no such row');
+      const title = now.fields.find((field: Entry) => field.is_primary) ?? now.fields[0];
+      return [`the row "${row.values?.[title.id] ?? ''}" of the table "${now.database.title}"`];
+    },
+    verify: async (ctx) => [{ check: 'the row is gone', ok: !(await rows(ctx)).some((item) => item.id === ctx.params.rowId) }],
+  },
+  {
+    id: 'tables.delete', title: 'Delete a table', keywords: 'delete remove table database usuń skasuj całą tabelę bazę danych',
+    description: 'Deletes a table with all its rows. Its empty place stays on the page until it is taken out there.',
+    method: 'DELETE', path: '/v1/note-databases/{tableId}', inPath: { tableId }, scope, risk: 'destructive', idempotent: true, example: { tableId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
+    preview: async (ctx) => {
+      const now = await table(ctx);
+      if (!now) throw new DrimeError('NOT_FOUND', 'There is no such table');
+      return [`the table "${now.database.title}" with ${(await rows(ctx)).length} rows`];
+    },
+    verify: async (ctx) => [{ check: 'the table is gone', ok: (await table(ctx)) === undefined }],
   },
 ];

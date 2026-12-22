@@ -54,6 +54,8 @@ When a file is not in your default workspace, the agent asks before it looks in 
 | `drime_delete`, `drime_trash` | trash, restore, delete for good |
 | `drime_link` | public links with password, end date, download switch |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | pages with their layout as Markdown: boxes, columns, tables, colours, icon, cover; undo; copying between workspaces. The state before the last change of each page is kept on your computer in `state/pages` |
+| `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them and mistakes in their subtitles; links .srt/.vtt files to the right films |
+| `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows, create. No undo; the answer has the old values |
 | `drime_prefs`, `drime_history` | your settings; what this server changed in the last 30 days |
 | `drime_find`, `drime_describe`, `drime_run` | everything else: sharing with people, tags, comments, versions, notes, workspaces, conversion, tracking |
 

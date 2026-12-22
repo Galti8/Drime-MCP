@@ -99,9 +99,28 @@ na własnym pliku, tagu, komentarzu i notatce, potem usuniętych. Operacje: `src
 | `drive/folders/{id}/storage-breakdown` podał właściwy rozmiar folderu od razu (jedna próba) | `folders.usage` |
 
 **Odpowiada, ale nieoferowane** (na koncie nie było danych do sprawdzenia albo mało przydatne): `sign/envelopes`, `sign/templates`, `sign/usage`, `whiteboards`,
-`designs/recent`, `playlists`, `contacts`, `cloud-imports/active`, `drive/media-buckets`, `v1/note-databases`, `quick-access`, `sync/changes`, `workspace/{id}/labels`,
+`designs/recent`, `playlists`, `contacts`, `cloud-imports/active`, `drive/media-buckets`, `quick-access`, `sync/changes`, `workspace/{id}/labels`,
 `workspace/{id}/dashboard`, `workspace/{id}/member-usage`, `workspace/{id}/shared-summary`, `folder/{id}/naming-rules`.
 **Pominięte celowo:** `user-sessions` i `devices` (adresy IP i urządzenia), ustawienia konta, rozliczenia, rodzina, vault.
 **Nie działa z tokenem:** `file-requests`, `shareable-links` (lista), `calendar/calendars`, `mail/accounts` (404); `file-entries/{id}/restrictions` (403); `albums` (brak odpowiedzi w 15 s).
 Pozostałe trasy z JS (w tym zapisy e-podpisu, tablic i projektów) nie były próbowane.
 `user/space-usage` podaje bajty.
+
+## Napisy i tabele (2026-12-22)
+Próby zapisu na własnym filmie, stronie i bazie, potem usuniętych. Kod: `src/recipes/films.ts`, `subtitles.ts`, `tables.ts`; test: `scripts/test-live.mjs --write`.
+
+| Ustalenie | Skutek w kodzie |
+|---|---|
+| `GET /file-entries/{id}/subtitles` zwraca ścieżki razem z treścią (VTT); plik SRT o nazwie filmu w tym samym folderze pojawia się sam jako `source: "sidecar"` | jako podłączone liczą się tylko pozostałe |
+| `POST …/subtitles` `{language, label, is_default, entry_id}` albo `content` zamiast `entry_id`; zły plik daje 422 | `drime_subtitles` |
+| **Drugie dodanie tego samego języka tworzy drugą ścieżkę** | sprawdzamy przed dodaniem, porównując czasy i słowa |
+| `PATCH` i `DELETE …/subtitles/{track_id}` działają; usunięcia nie da się cofnąć | `subtitles.update`, `subtitles.delete` (za zgodą) |
+| `…/subtitles/{język}/download` → 500 | treść bierzemy z listy |
+| Długość filmu jest w `/model` (`video_metadata.duration`), data nagrania w `captured_at`; tuż po wysłaniu długości nie ma | pole pomijane, gdy brak |
+| Bazy: `v1/note-databases` i `.../rows`, `.../fields`; `PUT` wiersza zmienia tylko podane komórki | `drime_table_write` |
+| **Baza przyjmuje wszystko bez błędu: nieistniejącą opcję, kolumnę i datę w złym formacie** | nazwy i wartości sprawdzamy przed pierwszą zmianą |
+| Liczby wpisane w aplikacji wracają jako tekst (`"58"`) | porównanie jako tekst |
+| Krótsze trasy `/databases/{id}` i `/databases/{id}/rows` też odpowiadają na odczyt | nieużywane |
+| OpenAPI z 2026-12-22 nie ma już starych notatek (`/notes`, `/getNote/{id}`, `/notes/create`) | usunięte z listy wykluczeń |
+
+Nie próbowane: napisy z AI (`…/subtitles/generate`), kosz i przywracanie baz, kolumny typu osoba, relacja, formuła i pliki (tylko odczyt).

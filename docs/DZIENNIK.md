@@ -127,3 +127,11 @@
 - Nowe: `src/result/turns.ts` (kolejka zmian tej samej rzeczy), `test/audit.test.ts`, `drime_info` z osobami i linkiem, `offset` w `drime_page_read`.
 - Po poprawkach: testy lokalne 132/132, na żywo 29/29, zadania agenta (Haiku) 18/18.
 - **Następny krok:** ocena wyglądu strony przez użytkownika, Claude Desktop, agent w OpenCode, F9.
+
+### Filmy, napisy i tabele (2026-12-22)
+- Użytkownik zaliczył wygląd strony z próby praktycznej.
+- Nowe narzędzia (razem 24): `drime_films`, `drime_subtitles`, `drime_table_read`, `drime_table_write`; w rejestrze `subtitles.update/delete`, `tables.list/deleteRow/delete`. `drime_page_read` podaje nazwy tabel ze strony.
+- Ustalenia o trasach: research/12. Zakres i zasady: PLAN F6a.
+- Wyniki: testy lokalne 140/140, na żywo wszystkie sprawdzenia zielone, zadania agenta (Haiku) 21/21. Zadanie z napisami raz się nie powiodło (agent podłączył mniej i zapytał); po doprecyzowaniu opisu 3 z 3.
+- Odczyt prawdziwego folderu (34 filmy, 36 plików napisów, 8 s): wszystkie pliki dopasowane, nic nie zmieniono.
+- **Następny krok:** Claude Desktop, agent w OpenCode, F9.

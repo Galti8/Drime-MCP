@@ -475,14 +475,12 @@ export const OPERATIONS: Operation[] = [
 ];
 
 const VAULT = 'Vault is encrypted on the user\'s device and is left out of version 1 (PLAN, answer P4).';
-const OLD_NOTES = 'The old notes, which the Drime app no longer shows; notes.* use the current ones (research/12).';
 const UPLOAD = 'A step of sending or fetching file content, which a model cannot do by itself; part of drime_upload and drime_download.';
 
 /** Documented routes that drime_run does not offer, with the reason. */
 export const EXCLUDED: Record<string, string> = {
   'DELETE /file-entries': 'Outdated; the same as POST /file-entries/delete.',
   'GET /track/infos/{id}': 'The same address as GET /track/infos/{entryId}.',
-  'GET /notes': OLD_NOTES, 'GET /getNote/{id}': OLD_NOTES, 'POST /notes/create': OLD_NOTES,
   'GET /vault': VAULT, 'POST /vault/create': VAULT, 'GET /vault/file-entries': VAULT, 'GET /vault/entries': VAULT,
   'POST /vault/file-entries/move': VAULT, 'POST /vault/delete-entries': VAULT, 'GET /vault/entries/download/{entryId}': VAULT,
   'PUT /vault/{entryId}': VAULT, 'POST /vault/{entryId}': VAULT,

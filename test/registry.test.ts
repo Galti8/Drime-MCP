@@ -65,6 +65,7 @@ test('drime_find understands English and Polish', () => {
     'nowy folder': 'folders.create', 'create folder': 'folders.create', 'szukaj pliku': 'files.list', 'find file': 'files.list',
     'wolne miejsce': 'account.space', 'rozpakuj zip': 'files.extract', 'lista przestrzeni': 'workspaces.list', 'skopiuj plik': 'files.copy',
     'kto otworzył plik': 'tracking.stats', 'wersje strony': 'notes.versions', 'usuń link': 'links.delete', 'wersje pliku': 'versions.list', 'przywróć poprzednią wersję': 'versions.revert',
+    'usuń napisy z filmu': 'subtitles.delete', 'zmień domyślne napisy': 'subtitles.update', 'lista tabel': 'tables.list', 'usuń wiersz z tabeli': 'tables.deleteRow', 'usuń tabelę': 'tables.delete',
     'dodaj komentarz': 'comments.add', 'dodaj tag': 'tags.add', 'usuń notatkę': 'notes.trash', 'największe pliki': 'files.largest', 'rozmiar folderu': 'folders.usage', 'ostatnie pliki': 'files.recent',
   };
   const wrong = Object.entries(expected).filter(([query, id]) => findOperations(query)[0]?.id !== id).map(([query, id]) => `${query}: ${findOperations(query, 3).map((op) => op.id)} instead of ${id}`);

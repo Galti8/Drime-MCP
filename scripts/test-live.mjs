@@ -18,7 +18,7 @@ const at = (rest) => `/${FOLDER}/${rest}`;
 
 const direct = createClient({ token: loadToken });
 let root;
-const id = { pages: [] };
+const id = { pages: [], tables: [] };
 try {
   const made = await call('drime_mkdir', { path: `/${FOLDER}`, workspace: 'personal' });
   if (made.status !== 'done') throw new Error(made.status === 'skipped' ? `${FOLDER} already exists in Drime. Check it and remove it yourself, then run this again.` : JSON.stringify(made));
@@ -169,6 +169,39 @@ try {
     await run('notes.trash', { noteId: page, workspaceId: 'personal' });
     await run('notes.restore', { noteId: page });
   });
+  await check('film: subtitles found by name, linked once, changed, removed', async () => {
+    const folder = (await done('drime_mkdir', { path: at('Film/Napisy') })).result.folder.id;
+    // Not a playable film: Drime goes by the name, and only the subtitles matter here.
+    writeFileSync(path.join(local, '(01 (Test_1) Żagiel.mp4'), randomUUID());
+    const film = (await done('drime_upload', { localPath: path.join(local, '(01 (Test_1) Żagiel.mp4'), destination: at('Film') })).result.file.id;
+    const cue = (words) => `1\r\n00:00:00,500 --> 00:00:02,000\r\n${words}\r\n\r\n2\r\n00:00:02,000 --> 00:00:04,250\r\n<i>${words}</i> & co\r\n`;
+    await done('drime_upload', { text: cue('źródło światła, żółta łódź'), name: 'PL (Test_1)  Żagiel.srt', destination: folder });
+    await done('drime_upload', { text: cue('this is the light of the boat'), name: 'EN (Test_1)  Żagiel.srt', destination: folder });
+    const linked = (await done('drime_subtitles', { folder: at('Film'), defaultLanguage: 'pl' })).result;
+    need(linked.linked.length === 2, JSON.stringify(linked));
+    need((await call('drime_subtitles', { folder: at('Film') })).result.alreadyLinked.length === 2, 'linked again');
+    const [row] = (await done('drime_films', { folder: at('Film'), text: 'pl' })).result.films;
+    need(row.linkedSubtitles.length === 2 && row.files.every(({ state }) => state === 'linked') && row.text.startsWith('źródło światła'), JSON.stringify(row));
+    const { trackId } = row.linkedSubtitles.find(({ language }) => language === 'en');
+    await run('subtitles.update', { entryId: film, trackId, language: 'en', label: 'English', is_default: true });
+    await done('drime_run', { id: 'subtitles.delete', params: { entryId: film, trackId }, confirm: true });
+    return row.linkedSubtitles;
+  });
+  await check('table on a page: create, tick, read, delete', async () => {
+    const title = `_drime-mcp-test ${randomUUID().slice(0, 8)}`;
+    const { id: page } = (await done('drime_page_write', { title, markdown: 'Filmy', workspace: 'personal' })).result;
+    id.pages.push(page);
+    const columns = [{ name: 'Film', type: 'text' }, { name: 'YouTube', type: 'checkbox' }, { name: 'Data', type: 'date' }, { name: 'Czas', type: 'number' }, { name: 'Stan', type: 'select', options: ['Do zrobienia', 'Gotowe'] }, { name: 'Tagi', type: 'multi_select', options: ['a', 'b'] }];
+    const { id: table } = (await done('drime_table_write', { create: { title, page, columns }, add: [{ Film: 'Żagiel', Data: '2026-11-06', Czas: 62.5, Stan: 'Do zrobienia', Tagi: ['a', 'b'] }, { Film: 'Ster' }] })).result;
+    id.tables.push(table);
+    await done('drime_table_write', { table: title, workspace: 'personal', update: [{ row: 'zagiel', set: { YouTube: true, Stan: 'Gotowe', Czas: null } }] });
+    const { rows } = (await done('drime_table_read', { table: page })).result;
+    need(JSON.stringify(rows.map(({ id, ...row }) => row)[0]) === JSON.stringify({ Film: 'Żagiel', YouTube: true, Data: '2026-11-06', Czas: null, Stan: 'Gotowe', Tagi: ['a', 'b'] }), JSON.stringify(rows));
+    need((await done('drime_page_read', { page })).result.tables[0].id === table, 'the page does not name its table');
+    await done('drime_run', { id: 'tables.deleteRow', params: { tableId: table, rowId: rows[1].id }, confirm: true });
+    await done('drime_run', { id: 'tables.delete', params: { tableId: table }, confirm: true });
+    id.tables.pop();
+  });
   if (!process.env.DRIME_BASE_URL) {
     await check('overviews answer', async () => {
       for (const [op, params] of [['files.recent'], ['files.largest'], ['account.usage'], ['files.activity', { entryId: root }], ['folders.usage', { folderId: root }], ['notes.trashed'], ['notes.list']]) await run(op, params);
@@ -179,6 +212,7 @@ try {
   console.error(error.message);
   results.push(['run', 'FAILED', error.message, 0]);
 } finally {
+  for (const table of id.tables) await check('cleanup of a table', () => direct.request({ method: 'DELETE', path: `/v1/note-databases/${table}` }));
   for (const page of id.pages) {
     await check('cleanup of a page', async () => {
       await direct.request({ method: 'DELETE', path: `/v1/notes/${page}`, query: { workspaceId: 0 } });

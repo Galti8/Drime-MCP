@@ -54,6 +54,8 @@ Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozosta�
 | `drime_delete`, `drime_trash` | kosz, przywracanie, usuwanie na zawsze |
 | `drime_link` | linki publiczne z hasłem, datą końca i blokadą pobierania |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | strony razem z wyglądem jako Markdown: ramki, kolumny, tabele, kolory, ikona, okładka; cofanie; kopiowanie między workspace'ami. Stan strony sprzed ostatniej zmiany zostaje na Twoim komputerze w `state/pages` |
+| `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
+| `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze i tabele. Bez cofania; odpowiedź podaje poprzednie wartości |
 | `drime_prefs`, `drime_history` | Twoje ustawienia; zmiany zrobione przez serwer w ostatnich 30 dniach |
 | `drime_find`, `drime_describe`, `drime_run` | cała reszta: udostępnianie osobom, tagi, komentarze, wersje, notatki, workspace'y, konwersja, śledzenie |
 

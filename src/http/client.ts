@@ -4,7 +4,7 @@ import { VERSION } from '../version.ts';
 import { DrimeError, errorFromResponse } from './errors.ts';
 
 export interface DrimeRequest {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Path below /api/v1, starting with "/". */
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
