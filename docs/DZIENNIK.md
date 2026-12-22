@@ -85,4 +85,12 @@
   trwałe usunięcie tylko wpisów z kosza; kroki wysyłania i pobierania treści poza `drime_run` (będą w narzędziach F4).
 - Udostępnianie osobom, konwersja, rozpakowanie i metadane nie mają odczytu kontrolnego (powód w rejestrze); do F5.
 - Testy: 87/87. Odczyty na żywo: research/12.
-- **Następny krok:** F4 (narzędzia główne: ścieżki, wysyłanie, pobieranie).
+- Następny krok (wtedy): F4 (narzędzia główne: ścieżki, wysyłanie, pobieranie).
+
+### F4 (2026-12-22)
+- 12 nowych narzędzi (razem 17) w `src/tools/core.ts`: list, search, info, mkdir, upload, download, move, copy, delete, trash, link, history.
+  `drime_status` pokazuje też workspace'y i miejsce; CLI ma `drime-mcp history [--clear]`.
+- `src/result/execute.ts`: wspólne wykonanie operacji (zgoda, zapis, odczyt kontrolny, dziennik) dla `drime_run` i narzędzi głównych.
+- `src/recipes/`: `path.ts`, `upload.ts` (do 5 MiB jednym żądaniem, większe w częściach), `download.ts` (plik tymczasowy, potem zmiana nazwy).
+- Odstępstwa od planu: PLAN, sekcja F4. Testy: 103/103. Odczyty na żywo: research/12.
+- **Następny krok:** F5 (zapisy na żywym koncie w folderze testowym; każde uruchomienie za zgodą użytkownika).

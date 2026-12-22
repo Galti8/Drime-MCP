@@ -7,7 +7,7 @@ import { EXCLUDED, OPERATIONS } from '../src/registry/ops.ts';
 import { findOperations } from '../src/registry/search.ts';
 import { hasNameMatch } from '../src/recipes/workspaces.ts';
 import { compact, fit } from '../src/format/shape.ts';
-import { buildRequest, checkParams } from '../src/tools/catalog.ts';
+import { buildRequest, checkParams } from '../src/result/execute.ts';
 import { mockDrime } from './helpers/mock-drime.ts';
 
 test('every operation is complete', () => {

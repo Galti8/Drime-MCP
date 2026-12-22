@@ -158,6 +158,27 @@ export function createClient({ token, baseUrl = defaultBaseUrl(), sleep = defaul
 
 export type DrimeClient = ReturnType<typeof createClient>;
 
+/**
+ * Sends one part of a big file straight to the storage and returns its ETag. The address is signed, so it works like a password:
+ * it gets no token, and it never appears in an error.
+ */
+export async function putPart(address: string, data: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<string> {
+  const url = new URL(address);
+  if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1') throw new DrimeError('HTTP_ERROR', 'Drime gave an unsafe upload address');
+  let res: Response;
+  try {
+    const timeout = AbortSignal.timeout(300_000);
+    res = await fetch(url, { method: 'PUT', body: data, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    await res.arrayBuffer();
+  } catch {
+    signal?.throwIfAborted();
+    throw new DrimeError('SERVER_ERROR', 'Sending a part of the file failed');
+  }
+  const etag = res.headers.get('etag');
+  if (!res.ok || !etag) throw new DrimeError('SERVER_ERROR', 'The storage refused a part of the file', res.status);
+  return etag;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);

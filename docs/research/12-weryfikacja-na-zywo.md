@@ -41,3 +41,12 @@ Uwagi:
 - `query` w `/drive/file-entries` szuka w przybliżeniu: zwraca wpisy, których nazwa nie zawiera szukanego tekstu, a liczba
   wyników zmienia się między wywołaniami. Istnienie nazwy sprawdzać tylko listingiem folderu; `drime_search` musi to mówić modelowi.
 - Usuwanie przez `DELETE` (np. workspace) nie było sprawdzane, zostaje na F5.
+
+## Narzędzia główne (F4, 2026-12-22, tylko odczyt)
+Przez serwer MCP działają na żywo: `drime_status`, `drime_list`, `drime_info` (id, ścieżka, zagnieżdżenie), pytanie o inne workspace'y,
+`drime_link get`, `drime_download` (plik 176 B i jako tekst), `drime_trash list`, `drime_history`.
+- `GET /file-entries/{id}` zwraca treść bez przekierowania, z `Content-Length`.
+- `GET /folders/{hash}/path` zwraca folder razem z nadrzędnymi, od góry.
+- `path` wpisu to id od folderu głównego, rozdzielone `/`; `file_size` folderu to suma zawartości.
+- Adres linku: `https://app.drime.cloud/drive/shares/{hash}` (z dokumentacji; nie otwierano go).
+- Niesprawdzone: pobieranie folderu jako ZIP (dostępne foldery były za duże) i wszystkie zapisy.

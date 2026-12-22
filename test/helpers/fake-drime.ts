@@ -12,6 +12,8 @@ export interface FakeEntry {
   file_name: string;
   hash: string;
   file_size: number;
+  path: string;
+  content: string;
 }
 
 /** A small Drime that remembers changes and copies the oddities seen on the real one (docs/research/12). */
@@ -21,18 +23,32 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after' } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number } = {};
+  const parts = new Map<number, string>();
   let next = 100;
-  const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++) => {
-    const entry = { id, name, type, workspace_id, parent_id, deleted_at: null, file_hash: null, file_name: `uuid-${id}`, hash: `h${id}`, file_size: 10 };
+  const add = (name: string, parent_id: number | null, workspace_id = 0, type = 'text', id = next++, content = '0123456789') => {
+    const entry = { id, name, type, workspace_id, parent_id, deleted_at: null, file_hash: null, file_name: `uuid-${id}`, hash: `h${id}`, file_size: Buffer.byteLength(content), content,
+      path: [parent_id && entries.get(parent_id)?.path, id].filter(Boolean).join('/') };
     entries.set(id, entry);
     return entry;
+  };
+  /** Like the real one: a file of the same name is replaced without a word. */
+  const upload = (name: string, parent: number | null, workspace: number, content: string) => {
+    for (const old of [...entries.values()]) if (old.name === name && old.parent_id === parent && old.workspace_id === workspace && !old.deleted_at) entries.delete(old.id);
+    return add(name, parent, workspace, 'text', next++, content);
   };
   add('private.txt', null, 0, 'text', 1);
   add('Umowy', null, 7, 'folder', 20);
   add('Umowa najmu 2026.pdf', 20, 7, 'pdf', 21);
 
   const mock = await mockDrime(t, ({ method, url, body, headers }) => {
+    if (url.startsWith('/storage/')) {
+      const number = Number(url.split('/').at(-1));
+      if (trouble.hangPart === number) return { hang: true };
+      if (trouble.part === number) return { status: 403 };
+      parts.set(number, body);
+      return { headers: { ETag: `"etag-${number}"` } };
+    }
     const { pathname, searchParams } = new URL(url, 'http://x');
     const route = pathname.replace('/api/v1', '');
     const verb = (headers['x-http-method-override'] as string) ?? searchParams.get('_method') ?? method;
@@ -49,7 +65,8 @@ export async function fakeDrime(t: TestContext) {
         return ok;
       }
       if (route === '/folders') return { json: { folder: add(json.name, json.parentId, Number(searchParams.get('workspaceId') ?? 0), 'folder') } };
-      if (route === '/uploads') return { json: { fileEntry: add(body.match(/filename="([^"]+)"/)![1]!, Number(body.match(/name="parentId"\s+(\d+)/)![1])) } };
+      if (route === '/uploads') return { json: { fileEntry: upload(body.match(/filename="([^"]+)"/)![1]!, Number(body.match(/name="parentId"\s+(\d+)/)?.[1] ?? 0) || null, Number(body.match(/name="workspaceId"\s+(\d+)/)?.[1] ?? 0),
+        body.match(/name="file"[^]*?\r\n\r\n([^]*?)\r\n--/)![1]!) } };
       if (route === '/drive/file-entries') {
         const inFolder = searchParams.get('folderId') ?? searchParams.get('parentIds');
         const search = searchParams.get('query');
@@ -73,12 +90,34 @@ export async function fakeDrime(t: TestContext) {
         for (const target of json.entryIds) entries.get(target)!.parent_id = json.destinationId;
         return ok;
       }
-      if (route === '/s3/multipart/create') return { json: { key: 'k', uploadId: 'u' } };
+      if (route === '/user/space-usage') return { json: { used: 1, available: 2 } };
+      if (route === '/file-entries/restore') {
+        for (const target of json.entryIds) entries.get(target)!.deleted_at = null;
+        return ok;
+      }
+      if (route === '/file-entries/duplicate') {
+        return { json: { entries: json.entryIds.map((target: number) => add(`${entries.get(target)!.name} (1)`, json.destinationId, entries.get(target)!.workspace_id)) } };
+      }
+      const folder = route.match(/^\/folders\/(\w+)\/(count|path)$/);
+      if (folder?.[2] === 'count') return { json: { count: [...entries.values()].filter((entry) => entry.parent_id === Number(folder[1])).length } };
+      if (folder) return { json: { path: entries.get(Number(folder[1]!.slice(1)))!.path.split('/').map((part) => entries.get(Number(part))) } };
+      const archive = route.match(/^\/file-entries\/download\/h\d+$/);
+      if (archive) return { text: `PK\x03\x04data${trouble.shortDownload ? '' : `PK\x05\x06${'\0'.repeat(4)}\x02\0\x02\0${'\0'.repeat(10)}`}` };
+      if (route === '/s3/multipart/batch-sign-part-urls') {
+        return { json: { urls: json.partNumbers.map((partNumber: number) => ({ partNumber, url: `http://${headers.host}/storage/${partNumber}` })) } };
+      }
+      if (route === '/s3/multipart/complete') return ok;
+      if (route === '/s3/entries') {
+        const content = [...parts].sort(([a], [b]) => a - b).map(([, part]) => part).join('');
+        return { json: { fileEntry: upload(json.clientName, json.parentId, json.workspaceId, content) } };
+      }
+      if (route === '/s3/multipart/create') return { json: { key: 'uploads/one/the-uuid', uploadId: 'u' } };
       if (route === '/s3/multipart/abort') return ok;
       const entry = entries.get(id);
       if (!entry) return missing;
       if (route.endsWith('/shareable-link')) {
-        if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, allow_edit: false, allow_download: true, ...json });
+        if (method === 'POST' && verb === 'POST') links.set(id, { id: 1, hash: 'linkhash', allow_edit: false, allow_download: true, ...json });
+        if (verb === 'PUT') Object.assign(links.get(id)!, { allow_edit: json.allowEdit ?? false, allow_download: json.allowDownload ?? true });
         if (verb === 'DELETE') return links.delete(id), ok;
         return links.has(id) ? { json: { link: links.get(id) } } : missing;
       }
@@ -86,11 +125,16 @@ export async function fakeDrime(t: TestContext) {
         entry.file_hash = json.sha256.toLowerCase();
         return { json: { verified: true, serverHash: entry.file_hash } };
       }
+      if (method === 'GET' && route === `/file-entries/${id}`) return { text: trouble.shortDownload ? entry.content.slice(1) : entry.content };
       if (method === 'PUT') return { status: 520 };
+      if (route.endsWith('/model') && trouble.staleReads) {
+        trouble.staleReads--;
+        return { json: { fileEntry: { ...entry, name: 'old', parent_id: -1, deleted_at: null } } };
+      }
       if (method === 'POST') entry.name = json.name;
       return { json: { fileEntry: entry } };
     };
-    if (method === 'POST' && trouble.next) {
+    if (method === 'POST' && trouble.next && !url.includes('/s3/')) {
       const when = trouble.next;
       delete trouble.next;
       if (when === 'after') act();
@@ -98,5 +142,5 @@ export async function fakeDrime(t: TestContext) {
     }
     return act();
   });
-  return { ...mock, entries, deleted, links, workspaces, trouble };
+  return { ...mock, add, entries, deleted, links, workspaces, trouble };
 }

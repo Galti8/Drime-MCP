@@ -40,10 +40,9 @@ a niektóre zapisy zwracają 5xx, choć się wykonały (wynik nieznany). Wzorzec
 3. **Niepewny wynik** (5xx/52x/timeout przy operacji nieidempotentnej): zamiast ślepego `uncertain` serwer wykonuje odczyt
    kontrolny i zwraca `done` (zapis jednak się wykonał) albo `failed`; `uncertain` tylko, gdy odczyt też się nie uda.
 4. **Operacje wsadowe** (wiele wpisów): wynik per element + `partial`, jeśli nie wszystkie przeszły.
-5. **Dziennik** zapisów (JSONL w katalogu stanu, rotacja 1 MB × 3): czas, narzędzie, akcja, cele (id/ścieżki), status,
+5. **Dziennik** zapisów (JSONL w katalogu stanu, `history/RRRR-MM-DD.jsonl`, jeden plik na dzień): czas, narzędzie, akcja, cele (id/ścieżki), status,
    `verified`, czas trwania; bez treści plików i sekretów. Kilka procesów naraz: każdy wpis to jedna linia (< 4 KB)
-   dopisywana w trybie append; rotacja tylko pod blokadą `history.lock` tworzoną wyłącznie (`wx`, blokada starsza niż
-   10 s usuwana). Prywatność: dziennik zawiera nazwy plików użytkownika, więc wpisy starsze niż 30 dni są usuwane,
+   dopisywana w trybie append; stare dni są po prostu kasowane, więc blokada nie jest potrzebna (zmiana z F4). Prywatność: dziennik zawiera nazwy plików użytkownika, więc wpisy starsze niż 30 dni są usuwane,
    preferencja `journal: false` wyłącza zapis, `drime-mcp history --clear` czyści, a katalog stanu jest na liście
    zakazanej (ADR-0004). Narzędzie `drime_history {limit}` pokazuje ostatnie wpisy
    (np. „co agent zrobił wczoraj”), CLI `drime-mcp history`.

@@ -14,7 +14,11 @@ export type ErrorCode =
   | 'LOCAL_PATH_DENIED'
   | 'PREFS_BROKEN'
   | 'TERMINAL_ONLY'
-  | 'DECLINED';
+  | 'DECLINED'
+  | 'AMBIGUOUS'
+  | 'CONFLICT'
+  | 'LOCAL_EXISTS'
+  | 'LOCAL_ERROR';
 
 const HINTS: Record<ErrorCode, string> = {
   AUTH_MISSING: 'No token configured. The user must run `drime-mcp setup` in a terminal; never ask for the token in chat.',
@@ -32,6 +36,10 @@ const HINTS: Record<ErrorCode, string> = {
   LOCAL_PATH_DENIED: 'Ask the user for another location. Do not try to reach this one in a different way.',
   PREFS_BROKEN: 'The user must fix or delete the preferences file; nothing is guessed, because it may restrict file access.',
   TERMINAL_ONLY: 'Only the user can change this, in a terminal: `drime-mcp prefs set <key> <value>`.',
+  AMBIGUOUS: 'Several entries have this name. Ask the user which one, then use its id.',
+  CONFLICT: 'The name is taken. Ask the user what to do: another name, or keep the existing one.',
+  LOCAL_EXISTS: 'A local file with this name exists. Set overwrite: true only if the user agrees, or use another name.',
+  LOCAL_ERROR: 'The local file or folder could not be used. Tell the user.',
   DECLINED: 'The user said no. Nothing was changed; do not ask again unless they bring it up.',
 };
 
@@ -40,6 +48,8 @@ export class DrimeError extends Error {
   readonly http: number | undefined;
   /** Validation messages per field (422). */
   readonly fields: unknown;
+  /** What the model should do now, when that is more specific than the hint of the code. */
+  next?: string;
 
   constructor(code: ErrorCode, message: string, http?: number, fields?: unknown) {
     super(message);

@@ -1,4 +1,4 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult, InputRequiredResult } from '@modelcontextprotocol/server';
 import { DrimeError } from '../http/errors.ts';
 import type { Check } from '../registry/types.ts';
 
@@ -23,5 +23,15 @@ export function toResult(envelope: Envelope): CallToolResult {
 export function failure(action: string, error: unknown): CallToolResult {
   if (!(error instanceof DrimeError)) throw error;
   const status = error.code === 'UNCERTAIN' ? 'uncertain' : error.code === 'DECLINED' ? 'skipped' : 'failed';
-  return toResult({ status, action, error });
+  return toResult({ status, action, error, next: error.next });
+}
+
+/** Runs a tool and turns its outcome, or its DrimeError, into the common answer. */
+export async function respond(action: string, work: () => Promise<Envelope | InputRequiredResult>): Promise<CallToolResult | InputRequiredResult> {
+  try {
+    const reply = await work();
+    return 'action' in reply && 'status' in reply ? toResult(reply as Envelope) : (reply as InputRequiredResult);
+  } catch (error) {
+    return failure(action, error);
+  }
 }

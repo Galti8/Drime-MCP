@@ -30,3 +30,7 @@ Brak endpointu „ścieżka → id”: rclone listuje folder po folderze z cache
 ## Konsekwencje
 + Agent może pracować ścieżkami bez znajomości id; odpowiedzi mieszczą się w kontekście.
 − Głęboka ścieżka kosztuje N zapytań (łagodzi cache); foldery > 20 000 wpisów nie są w pełni adresowalne ścieżką.
+
+## Zmiana (F4, 2026-12-22)
+Cache ścieżka→id nie powstał: ścieżki są krótkie, a stare id byłoby groźniejsze niż dodatkowe zapytanie. Wrócić do niego, gdy głębokie
+ścieżki okażą się za wolne (komentarz `shortcut:` w `src/recipes/path.ts`).

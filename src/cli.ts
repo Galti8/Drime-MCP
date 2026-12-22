@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { dirs } from './config/dirs.ts';
 import { prefsFile, PREF_KEYS, readPrefs, setPref, unsetPref } from './config/prefs.ts';
 import { defaultStore, deleteToken, keyringProblem, loadSecret, SOURCE_WARNINGS } from './config/secrets.ts';
+import { clearJournal, readJournal } from './result/journal.ts';
 import { accountName, setup } from './setup.ts';
 import { VERSION } from './version.ts';
 
@@ -15,6 +16,7 @@ const USAGE = `drime-mcp ${VERSION}
   drime-mcp prefs get
   drime-mcp prefs set <key> <value>      keys: ${PREF_KEYS.join(', ')}
   drime-mcp prefs unset <key>
+  drime-mcp history [--clear]            changes made in Drime in the last 30 days
   drime-mcp config <client>              claude-code, claude-desktop or opencode
   drime-mcp doctor                       check this computer
   drime-mcp logout                       remove the token from this computer
@@ -114,6 +116,11 @@ function prefs([action, key, value, ...rest]: string[]): number {
 
 async function dispatch(command: string, args: string[]): Promise<number> {
   if (command === 'prefs') return prefs(args);
+  if (command === 'history' && (args.length === 0 || (args.length === 1 && args[0] === '--clear'))) {
+    if (args.length > 0) clearJournal();
+    else for (const entry of readJournal(100)) console.log(JSON.stringify(entry));
+    return 0;
+  }
   if (command === 'config' && args.length === 1) {
     console.log(clientConfig(args[0]!, realpathSync(process.argv[1]!)));
     return 0;

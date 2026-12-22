@@ -39,7 +39,7 @@ const eachEntry =
     return checks;
   };
 
-const describeEntry = (entry: Entry) => `${entry.name} (${entry.type}, ${entry.file_size ?? 0} bytes, id ${entry.id})`;
+export const describeEntry = (entry: Entry) => `${entry.name} (${entry.type}, ${entry.file_size ?? 0} bytes, id ${entry.id})`;
 
 const workspaces = async ({ client, signal }: OpContext) =>
   ((await client.request({ path: '/me/workspaces', signal })) as { workspaces: Entry[] }).workspaces;

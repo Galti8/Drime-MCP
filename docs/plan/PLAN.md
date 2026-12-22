@@ -408,6 +408,18 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 - **Wykonawca:** upload/download/move/verify: Sonnet albo `builder`; path, link, trash, status, history: Haiku (osobne worktree);
   scalanie i diff: Opus.
 
+**Odstępstwa przyjęte w F4** (mają pierwszeństwo przed §3.4–3.11):
+- Bez cache ścieżek (§3.5): ścieżka to jedno listowanie na poziom, ok. 0,2–0,3 s; id zawsze świeże.
+- `drime_list` bez `all`: odpowiedź i tak mieści ok. 100 pozycji, więc strony (`page`, `perPage`).
+- `drime_search` bez `within`: nie sprawdzono, czy Drime łączy `query` z `folderId`.
+- Parametry płaskie: wpis to `item`/`items`/`folder` (id, ścieżka albo `@miejsce`), źródło `localPath|text|base64`, cel lokalny `to`,
+  tekst `asText` + `offset` (do 1 MB, po 20 000 znaków).
+- Move z nową nazwą: nazwa tymczasowa tylko wtedy, gdy stara jest zajęta w folderze docelowym.
+- Zajęta nazwa przy move/rename → `CONFLICT` przed wysłaniem; wielkość liter i akcenty są pomijane przy porównaniu.
+- Move i copy między workspace'ami są odrzucane (zachowanie Drime nieznane).
+- Wolną nazwę przy `rename` liczy serwer MCP z listy folderu, bez `/entry/getAvailableName`.
+- Dziennik: plik na dzień (ADR-0009 pkt 5).
+
 ### F5. Weryfikacja na żywo (≈ 0,5–1 dnia; wymaga tokenu w sejfie, P3 i zgody na każde uruchomienie)
 - **Kroki:** 1) token już w sejfie (F2; Opus nigdy go nie widzi); 2) `probe-live.mjs --read-only`:
   operacje `read` + kandydaci z [08](../research/08-istniejace-klienty.md)/[09](../research/09-frontend-endpointy.md),
@@ -538,4 +550,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | F1 | zrobione | 2026-12-22 |
 | F2 | zrobione; sonda transportu na żywo w research/12; zostaje ręczne sprawdzenie okna `scripts\setup.cmd` | 2026-12-22 |
 | F3 | zrobione (zapisy z rejestru na żywo dopiero w F5) | 2026-12-22 |
-| F4–F9 | nie rozpoczęte | — |
+| F4 | zrobione na atrapie; na żywo tylko odczyty (zapisy: F5) | 2026-12-22 |
+| F5–F9 | nie rozpoczęte | — |
