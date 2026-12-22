@@ -15,6 +15,7 @@ import { VERSION } from './version.ts';
 const INSTRUCTIONS =
   'Unofficial MCP server for Drime cloud storage (drime.cloud). Call drime_status first. ' +
   'Never ask the user for their API token: they set it up in a terminal with `drime-mcp setup`. ' +
+  'When you talk to the user, call files, folders and workspaces by their names or paths, never by id numbers; ids are only for tool calls. ' +
   'Files can be named by id or by path ("/Folder/file.txt"). Look at "ok", "status" and "verified" in every answer and follow "next". ' +
   'Deleting moves to the trash unless the user wants it gone for good. For anything without its own tool: drime_find, drime_describe, drime_run. ' +
   'If the user did not name a workspace, the default one is used. When a file is not there, tell the user and ask whether to look in the other workspaces. ' +

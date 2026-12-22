@@ -14,14 +14,14 @@ test('list, info and search take paths; a missing name leads to a question about
   assert.equal((await call('drime_list', {})).result.items.length, 2);
   assert.equal((await call('drime_list', { folder: '/Łódź é' })).result.items[0].name, 'a.txt');
   assert.equal((await call('drime_info', { item: '/Łódź é/a.txt' })).result.path.normalize('NFC'), '/Łódź é/a.txt');
-  assert.deepEqual((await call('drime_list', { folder: 20 })).workspace, { id: 7, from: 'entry' });
+  assert.deepEqual((await call('drime_list', { folder: 20 })).workspace, { id: 7, from: 'entry', name: 'Firma' });
 
   const before = seen.length;
   const missing = await call('drime_info', { item: '/Umowa najmu 2026.pdf' });
   assert.equal(missing.error.code, 'NOT_FOUND');
-  assert.match(missing.next, /ask whether to look in the other workspaces: "Firma" \(7\)/);
+  assert.match(missing.next, /ask whether to look in the other workspaces: "Firma"/);
   assert.ok(seen.slice(before).every(({ url }) => !/workspaceId=[78]/.test(url)));
-  assert.equal((await call('drime_info', { item: '/Umowy/Umowa najmu 2026.pdf', workspaceId: 7 })).result.id, 21);
+  assert.equal((await call('drime_info', { item: '/Umowy/Umowa najmu 2026.pdf', workspace: 'firma' })).result.id, 21);
   assert.match((await call('drime_search', { query: 'umowa najmu' })).next, /ask whether/);
 
   add('a.txt', nfd.id);
@@ -49,7 +49,7 @@ test('mkdir creates only what is missing', async (t) => {
   assert.deepEqual((await call('drime_mkdir', { path: '/A/D' })).result.created, ['D']);
   assert.equal(writes().length, 4);
   assert.equal((await call('drime_mkdir', { path: '/private.txt' })).error.code, 'CONFLICT');
-  assert.equal((await call('drime_mkdir', { path: '/x', workspaceId: 999 })).error.code, 'BAD_INPUT');
+  assert.equal((await call('drime_mkdir', { path: '/x', workspace: 999 })).error.code, 'BAD_INPUT');
 });
 
 test('downloads: where to, no silent overwrite, incomplete files are not kept', async (t) => {
@@ -103,7 +103,7 @@ test('move and rename never land on a taken name', async (t) => {
   assert.equal((await call('drime_move', { items: [1], destination: '/Cel' })).error.code, 'CONFLICT');
   assert.equal((await call('drime_move', { items: [1], newName: 'cel' })).error.code, 'CONFLICT');
   assert.match((await call('drime_move', { items: [30], destination: 31 })).error.drime, /into itself/);
-  assert.match((await call('drime_move', { items: [1], destination: 20 })).error.drime, /one workspace/);
+  assert.match((await call('drime_move', { items: [1, 21], destination: 30 })).error.drime, /different workspaces \(personal, Firma\)/);
   assert.equal((await call('drime_move', { items: [1, 32], newName: 'x' })).error.code, 'BAD_INPUT');
   assert.equal(writes().length, 0);
 
@@ -116,7 +116,31 @@ test('move and rename never land on a taken name', async (t) => {
   assert.equal((await call('drime_move', { items: [1], destination: '/' })).status, 'done');
 
   const copied = await call('drime_copy', { items: [1], destination: '/Cel' });
-  assert.equal(copied.result.entries[0].name, 'Moje.txt (1)', JSON.stringify(copied));
+  assert.equal(copied.result.entries[0].name, 'Moje.txt', JSON.stringify(copied));
+});
+
+test('move and copy into another workspace take the whole content along', async (t) => {
+  const { call, run, add, entries, seen, trouble } = await start(t);
+  add('Cel', null, 0, 'folder', 30);
+  add('Pod', 30, 0, 'folder', 31);
+  add('w środku.txt', 31, 0, 'text', 32);
+  trouble.slowCopy = true;
+  const copied = await call('drime_copy', { items: ['/Cel'], destination: '/Umowy', toWorkspace: 'Firma' });
+  assert.equal(copied.status, 'done', JSON.stringify(copied));
+  assert.equal(copied.workspace.name, 'Firma');
+  assert.equal(copied.verified.checks.at(-1).check, '1 of 1 files copied');
+  assert.equal(entries.get(32)!.workspace_id, 0);
+  const clash = await call('drime_move', { items: ['/Cel'], destination: '/Umowy', toWorkspace: 'Firma' });
+  assert.equal(clash.error.code, 'CONFLICT');
+  assert.equal((await call('drime_move', { items: ['/Cel'], destination: '/', toWorkspace: 'Firma' })).status, 'done');
+  assert.deepEqual([30, 31, 32].map((id) => entries.get(id)!.workspace_id), [7, 7, 7]);
+  assert.equal(entries.get(30)!.parent_id, null);
+  // Even when the model names the wrong workspace, the one of the destination is sent.
+  assert.equal((await run('files.move', { entryIds: [1], destinationId: 20, workspaceId: 0 })).status, 'done');
+  assert.match(seen.filter(({ url }) => url.includes('/move')).at(-1)!.url, /workspaceId=7/);
+  assert.match((await call('drime_list', { workspace: 'nie ma' })).error.drime, /Available: personal, Firma, Archiwum/);
+  const last = (await call('drime_history', { limit: 1 })).result.items[0];
+  assert.deepEqual([last.target.names, last.target.workspace], [['private.txt'], 'Firma']);
 });
 
 test('a change that Drime shows late is confirmed after a moment', async (t) => {
@@ -139,7 +163,7 @@ test('deleting: trash by default, for good only after a yes', async (t) => {
   assert.equal(no.entries.get(1)!.deleted_at, null);
 
   const { call, entries, writes } = await start(t);
-  const preview = await call('drime_delete', { items: [20], permanent: true, workspaceId: 7 });
+  const preview = await call('drime_delete', { items: [20], permanent: true });
   assert.equal(preview.status, 'preview');
   assert.match(preview.result.wouldAffect[0], /Umowy.*1 items directly inside/);
   assert.equal(writes().length, 0);

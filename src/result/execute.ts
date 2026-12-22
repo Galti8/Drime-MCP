@@ -5,7 +5,7 @@ import type { DrimeClient, DrimeRequest } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { readPage } from '../http/paginate.ts';
 import { confirmWithUser } from '../mcp/context.ts';
-import { askAboutOthers, chooseWorkspace, hasNameMatch, requireWorkspace, type Chosen } from '../recipes/workspaces.ts';
+import { askAboutOthers, chooseWorkspace, findWorkspace, hasNameMatch, requireWorkspace, workspaceName, type Chosen } from '../recipes/workspaces.ts';
 import type { Check, OpContext, Operation, Params } from '../registry/types.ts';
 import type { Envelope } from './envelope.ts';
 import { record } from './journal.ts';
@@ -132,15 +132,24 @@ export async function approve({ server, mcp }: Call, action: string, title: stri
   };
 }
 
+async function namesOf({ client, params, signal }: OpContext): Promise<string[] | undefined> {
+  const ids = ((params.entryIds as number[] | undefined) ?? (typeof params.entryId === 'number' ? [params.entryId] : [])).slice(0, 50);
+  if (ids.length === 0) return undefined;
+  const found = await Promise.allSettled(ids.map((id) => client.request({ path: `/file-entries/${id}/model`, signal }) as Promise<{ fileEntry: { name: string } }>));
+  return found.flatMap((one) => (one.status === 'fulfilled' ? [one.value.fileEntry.name] : []));
+}
+
 /** Runs one operation of the registry: checks, workspace, approval, request, read-back, journal. */
-export async function execute(call: Call, op: Operation, input: Params, { confirm, approved }: { confirm?: boolean; approved?: boolean } = {}): Promise<Reply> {
+export async function execute(call: Call, op: Operation, input: Params, { confirm, approved, names }: { confirm?: boolean; approved?: boolean; names?: string[] } = {}): Promise<Reply> {
   const { client } = call;
   const signal = call.mcp.mcpReq.signal;
-  const params = checkParams(op, input);
-  let workspace: Chosen | undefined;
+  const named = typeof input.workspaceId === 'string' ? { ...input, workspaceId: await findWorkspace(client, input.workspaceId, signal) } : input;
+  const params = checkParams(op, named);
+  let workspace: (Chosen & { name: string }) | undefined;
   if (op.inQuery?.workspaceId ?? op.inBody?.workspaceId) {
-    workspace = await chooseWorkspace(client, params, signal);
-    if (op.risk !== 'read') await requireWorkspace(client, workspace, signal);
+    const chosen = await chooseWorkspace(client, params, signal);
+    if (op.risk !== 'read') await requireWorkspace(client, chosen, signal);
+    workspace = { ...chosen, name: await workspaceName(client, chosen.id, signal) };
     params.workspaceId = workspace.id;
   }
   const ctx: OpContext = { client, params, signal };
@@ -152,13 +161,15 @@ export async function execute(call: Call, op: Operation, input: Params, { confir
     const stop = approved ? undefined : await approve(call, op.id, op.title, lines, confirm);
     if (stop) return stop;
   }
+  // The journal is for people, so it holds names; after a deletion they could not be looked up any more.
+  const target = { ...params, workspace: workspace?.name, names: names ?? (await namesOf(ctx)) };
   const started = Date.now();
   try {
     const outcome = await write(op, ctx);
-    record(op.id, params, started, outcome.status, outcome.verified?.passed);
+    record(op.id, target, started, outcome.status, outcome.verified?.passed);
     return answer(outcome);
   } catch (error) {
-    record(op.id, params, started, signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
+    record(op.id, target, started, signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
     throw error;
   }
 }

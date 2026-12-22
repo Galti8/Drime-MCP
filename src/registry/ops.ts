@@ -34,12 +34,34 @@ const eachEntry =
   async (ctx) => {
     const checks: Check[] = [];
     for (const entry of (ctx.params.entryIds as number[] | undefined) ?? [ctx.params.entryId as number]) {
-      checks.push({ check: `${entry} ${label}`, ok: test(await orMissing(model(ctx, entry)), ctx) });
+      const now = await orMissing(model(ctx, entry));
+      checks.push({ check: `${now ? `"${now.name}"` : `entry ${entry}`} ${label}`, ok: test(now, ctx) });
     }
     return checks;
   };
 
-export const describeEntry = (entry: Entry) => `${entry.name} (${entry.type}, ${entry.file_size ?? 0} bytes, id ${entry.id})`;
+// Drime updates the size of a folder late, so it is left out (research/12).
+export const describeEntry = (entry: Entry) => `"${entry.name}" (${entry.type}${entry.type === 'folder' ? '' : `, ${entry.file_size ?? 0} bytes`}${entry.updated_at ? `, changed ${String(entry.updated_at).slice(0, 10)}` : ''})`;
+
+const MAX_FOLDERS = 50;
+
+/** Files and bytes in these entries with everything below them; `all` is false when there are too many folders to look into. */
+async function contents({ client, signal }: OpContext, entries: Entry[]): Promise<{ files: number; bytes: number; all: boolean }> {
+  const sum = { files: 0, bytes: 0, all: true };
+  let folders = 0;
+  const queue = [...entries];
+  for (const entry of queue) {
+    if (entry.type !== 'folder') {
+      sum.files++;
+      sum.bytes += entry.file_size ?? 0;
+    } else if (++folders > MAX_FOLDERS) return { ...sum, all: false };
+    else {
+      const fetchPage = (page: number) => client.request({ path: '/drive/file-entries', query: { folderId: entry.id, workspaceId: entry.workspace_id ?? 0, perPage: 200, page }, signal });
+      queue.push(...((await listAll(fetchPage, 20_000)).items as Entry[]));
+    }
+  }
+  return sum;
+}
 
 const workspaces = async ({ client, signal }: OpContext) =>
   ((await client.request({ path: '/me/workspaces', signal })) as { workspaces: Entry[] }).workspaces;
@@ -202,21 +224,32 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'files.move', title: 'Move entries', keywords: 'move relocate przenieś przesuń plik folder do folderu',
-    description: 'Moves files and folders into another folder (destinationId null = main folder).',
+    description: 'Moves files and folders into another folder, also of another workspace (destinationId null = main folder of workspaceId).',
     method: 'POST', path: '/file-entries/move', inQuery: { workspaceId }, inBody: { entryIds, destinationId: folder },
     scope: 'files.write', risk: 'write', idempotent: true, settleMs: 30_000, example: { entryIds: [123], destinationId: 45 },
     traps: ['A file with the same name in the destination may be affected; list the destination first.'],
-    verify: eachEntry('is in the destination', (entry, ctx) => entry !== undefined && (entry.parent_id ?? null) === ctx.params.destinationId),
+    verify: eachEntry('is in the destination', (entry, ctx) => entry !== undefined && (entry.parent_id ?? null) === ctx.params.destinationId && (entry.workspace_id ?? 0) === ctx.params.workspaceId),
   },
   {
     id: 'files.copy', title: 'Copy entries', keywords: 'copy duplicate clone kopiuj skopiuj duplikuj powiel plik folder',
     description: 'Copies files and folders. Drime names the copies itself, so read the names in the result.',
     method: 'POST', path: '/file-entries/duplicate', inQuery: { workspaceId }, inBody: { entryIds, destinationId: folder.optional() },
-    scope: 'files.write', risk: 'write', example: { entryIds: [123], destinationId: 45 },
+    scope: 'files.write', risk: 'write', settleMs: 60_000, example: { entryIds: [123], destinationId: 45 },
+    traps: ['Drime copies the content of folders in the background. Do not delete the originals before every file is confirmed.'],
     verify: async (ctx, result) => {
       if (!Array.isArray(result?.entries)) return undefined;
       const checks: Check[] = [{ check: `${(ctx.params.entryIds as number[]).length} copies`, ok: result.entries.length === (ctx.params.entryIds as number[]).length }];
-      for (const copy of result.entries as Entry[]) checks.push({ check: `copy ${copy.id} exists`, ok: (await orMissing(model(ctx, copy.id))) !== undefined });
+      const copies: Entry[] = [];
+      for (const copy of result.entries as Entry[]) {
+        const now = await orMissing(model(ctx, copy.id));
+        if (now) copies.push(now);
+        checks.push({ check: `copy "${copy.name}" is in the workspace`, ok: now !== undefined && (now.workspace_id ?? 0) === ctx.params.workspaceId });
+      }
+      const originals = await Promise.all((ctx.params.entryIds as number[]).map((entry) => model(ctx, entry)));
+      // Drime answers before the content of a folder is copied.
+      const [wanted, copied] = [await contents(ctx, originals), await contents(ctx, copies)];
+      const more = wanted.all ? '' : ` (only the first ${MAX_FOLDERS} folders compared)`;
+      checks.push({ check: `${copied.files} of ${wanted.files} files copied${more}`, ok: copied.files === wanted.files && copied.bytes === wanted.bytes });
       return checks;
     },
   },

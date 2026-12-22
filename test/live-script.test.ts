@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { fakeDrime } from './helpers/fake-drime.ts';
 import { tempHome } from './helpers/home.ts';
 
-test('scripts/test-live.mjs against a fake Drime: all checks pass, only its own entries are deleted', async (t) => {
+for (const [script, ...args] of [['test-live.mjs'], ['test-live-folders.mjs', fileURLToPath(new URL('./fixtures/tree', import.meta.url)), 'Firma']]) test(`scripts/${script} against a fake Drime: all checks pass, only its own entries are deleted`, async (t) => {
   const { env } = tempHome(t);
   const { baseUrl, entries, deleted } = await fakeDrime(t);
   const before = [...entries.keys()];
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../scripts/test-live.mjs', import.meta.url)), '--write'], {
+  const child = spawn(process.execPath, [fileURLToPath(new URL(`../scripts/${script}`, import.meta.url)), '--write', ...args], {
     env: { ...process.env, ...env, DRIME_API_TOKEN: '99|SENTINEL-token-that-must-never-leak', DRIME_BASE_URL: baseUrl },
   });
   const [out, err, code] = await Promise.all([text(child.stdout), text(child.stderr), new Promise((resolve) => child.on('close', resolve))]);

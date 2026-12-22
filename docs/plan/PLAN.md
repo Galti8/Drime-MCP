@@ -208,6 +208,10 @@ nigdy nie proś o token; usunięcie domyślnie do kosza; sprawdzaj `ok` i `verif
 3. Nieistniejący workspace → `BAD_INPUT` z listą dostępnych.
 Kod: `src/recipes/workspaces.ts`. W F4 to samo obowiązuje `drime_search`, `drime_list`, `drime_info` i ścieżki (`NOT_FOUND`).
 
+### 3.4b Nazwy zamiast numerów (zasada użytkownika, 2026-12-22)
+Użytkownik widzi nazwy i ścieżki plików, folderów i workspace'ów, nigdy numery id. Pilnują tego: instrukcje serwera, `workspace` podawany
+nazwą, nazwa workspace'u w każdym wyniku, nazwy w podglądach, błędach, kontroli i dzienniku. Id zostają w wynikach tylko do następnych wywołań.
+
 ### 3.5 Ścieżka → id (recipes/path.ts)
 ```
 resolve(path, workspaceId):
@@ -417,7 +421,6 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
   tekst `asText` + `offset` (do 1 MB, po 20 000 znaków).
 - Move z nową nazwą: nazwa tymczasowa tylko wtedy, gdy stara jest zajęta w folderze docelowym.
 - Zajęta nazwa przy move/rename → `CONFLICT` przed wysłaniem; wielkość liter i akcenty są pomijane przy porównaniu.
-- Move i copy między workspace'ami są odrzucane (zachowanie Drime nieznane).
 - Wolną nazwę przy `rename` liczy serwer MCP z listy folderu, bez `/entry/getAvailableName`.
 - Dziennik: plik na dzień (ADR-0009 pkt 5).
 
@@ -446,12 +449,12 @@ ma kredyty, prace sprawdzalne testami idą przez comm-delegate (najpierw darmowe
 potwierdzone). **Zostało:** operacje z `drime_run` poza głównymi (notatki, śledzenie, tagi, workspace'y, udostępnianie osobom, konwersja,
 rozpakowanie, metadane), `Range`, `query` + `folderId`, opróżnianie kosza (nie będzie testowane na koncie z danymi).
 
-### F5a. Foldery i przenoszenie między workspace'ami (wymaganie użytkownika, 2026-12-22; DO WYKONANIA)
-Dziś: `drime_upload` wysyła jeden plik, `drime_download` pobiera folder jako ZIP, a `drime_move`/`drime_copy` odmawiają przy różnych
-workspace'ach, bo zachowanie Drime jest nieznane. Dane próbne: niewielki folder lokalny, np. `D:\Testowy folder` (tylko odczyt; ścieżka
+### F5a. Foldery i przenoszenie między workspace'ami (wymaganie użytkownika; ZROBIONE 2026-12-22)
+`node scripts/test-live-folders.mjs --write <folder lokalny> <nazwa drugiego workspace'u>`: testy 1–7 przechodzą na żywo, test 8 na atrapie
+(`test/upload.test.ts`). Wyniki: research/12. Dane próbne: niewielki folder lokalny, np. `D:\Testowy folder` (tylko odczyt; ścieżka
 podawana skryptowi jako argument, nie na stałe w kodzie).
 
-Testy do przeprowadzenia na żywo (własne foldery testowe w dwóch workspace'ach, sprzątane na końcu; zgoda na uruchomienie,
+Testy na żywo (własne foldery testowe w dwóch workspace'ach, sprzątane na końcu; zgoda na uruchomienie,
 z nazwą drugiego workspace'u, bo mogą go widzieć inne osoby):
 | # | Test | Zaliczony, gdy |
 |---|---|---|
@@ -464,8 +467,8 @@ z nazwą drugiego workspace'u, bo mogą go widzieć inne osoby):
 | 7 | link i udostępnienia po przeniesieniu | zapisane, czy zostają |
 | 8 | błąd w połowie | wynik `partial` mówi, co przeszło; źródło nie jest usuwane, dopóki kopia nie jest potwierdzona |
 
-Następnie w kodzie: `drime_upload` przyjmuje folder; `drime_move`/`drime_copy` między workspace'ami przez API Drime, jeśli testy 4–6 przejdą,
-a jeśli nie, przez pobranie i wysłanie (źródło kasowane dopiero po potwierdzeniu kopii).
+W kodzie: `drime_upload` przyjmuje folder (zawsze nowy folder, nigdy mieszanie z istniejącym; linki symboliczne pomijane i zgłaszane);
+`drime_move`/`drime_copy` mają `toWorkspace` i używają API Drime.
 
 ### F6. Trasy spoza OpenAPI (≈ 1 dzień, według P5 i wyników F5)
 - Krok 0: dokończyć zbieranie tras z publicznego JS (research/09 przeszukał 318 z 1 230 chunków) do pełnego manifestu,
@@ -578,5 +581,5 @@ Wyniki i decyzje: [research/14-recenzja-planu.md](../research/14-recenzja-planu.
 | F3 | zrobione (zapisy z rejestru na żywo dopiero w F5) | 2026-12-22 |
 | F4 | zrobione na atrapie; na żywo tylko odczyty (zapisy: F5) | 2026-12-22 |
 | F5 | zrobione dla narzędzi głównych; reszta listy niżej w F5 „Zostało” | 2026-12-22 |
-| F5a | do wykonania: foldery i workspace'y | — |
+| F5a | zrobione: foldery i workspace'y | 2026-12-22 |
 | F6–F9 | nie rozpoczęte | — |

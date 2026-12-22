@@ -3,7 +3,7 @@ import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { listAll } from '../http/paginate.ts';
 import { fold } from '../registry/search.ts';
-import { askAboutOthers, chooseWorkspace, requireWorkspace } from './workspaces.ts';
+import { askAboutOthers, chooseWorkspace, requireWorkspace, workspaceName } from './workspaces.ts';
 
 export type Entry = Record<string, any>;
 /** How tools name an entry: an id, "/Folder/file.txt" or "@place/file.txt". */
@@ -66,7 +66,7 @@ async function notFound(client: DrimeClient, workspaceId: number, names: string[
   const similar = siblings.filter(({ name }) => fold(name).includes(wanted) || wanted.includes(fold(name))).slice(0, 5).map(({ name }) => name);
   const error = new DrimeError(
     'NOT_FOUND',
-    `There is no "${names[depth]}" in ${depth === 0 ? 'the main folder' : `"/${names.slice(0, depth).join('/')}"`} of workspace ${workspaceId}.${similar.length > 0 ? ` Similar names there: ${similar.join(', ')}` : ''}`,
+    `There is no "${names[depth]}" in ${depth === 0 ? 'the main folder' : `"/${names.slice(0, depth).join('/')}"`} of workspace "${await workspaceName(client, workspaceId, signal)}".${similar.length > 0 ? ` Similar names there: ${similar.join(', ')}` : ''}`,
   );
   error.next = await askAboutOthers(client, workspaceId, names.at(-1)!, signal);
   return error;

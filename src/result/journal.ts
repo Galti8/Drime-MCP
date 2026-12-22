@@ -15,7 +15,7 @@ export interface JournalEntry {
 }
 
 const KEEP_DAYS = 30;
-const TARGET_KEYS = ['entryId', 'entryIds', 'id', 'file_id', 'parentId', 'destinationId', 'workspaceId', 'name', 'localPath'];
+const TARGET_KEYS = ['entryId', 'entryIds', 'id', 'file_id', 'parentId', 'destinationId', 'workspaceId', 'workspace', 'name', 'names', 'localPath'];
 
 const folder = () => path.join(dirs().state, 'history');
 const files = () => (existsSync(folder()) ? readdirSync(folder()).filter((name) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(name)).sort() : []);

@@ -31,7 +31,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   let next = 100;
@@ -101,7 +101,16 @@ export async function fakeDrime(t: TestContext) {
         return ok;
       }
       if (route === '/file-entries/move') {
-        for (const target of json.entryIds) entries.get(target)!.parent_id = json.destinationId;
+        // The real one believes the workspace in the address, not the one of the destination.
+        const settleIn = (entry: FakeEntry) => {
+          entry.workspace_id = Number(searchParams.get('workspaceId') ?? 0);
+          entry.path = [entry.parent_id && entries.get(entry.parent_id)!.path, entry.id].filter(Boolean).join('/');
+          for (const child of entries.values()) if (child.parent_id === entry.id) settleIn(child);
+        };
+        for (const target of json.entryIds) {
+          entries.get(target)!.parent_id = json.destinationId;
+          settleIn(entries.get(target)!);
+        }
         return ok;
       }
       if (route === '/user/space-usage') return { json: { used: 1, available: 2 } };
@@ -114,7 +123,14 @@ export async function fakeDrime(t: TestContext) {
         return ok;
       }
       if (route === '/file-entries/duplicate') {
-        return { json: { entries: json.entryIds.map((target: number) => add(`${entries.get(target)!.name} (1)`, json.destinationId, entries.get(target)!.workspace_id)) } };
+        const copy = (from: FakeEntry, parent: number | null): FakeEntry => {
+          const taken = [...entries.values()].some((entry) => entry.parent_id === parent && entry.name === from.name);
+          const made = add(taken ? `${from.name} (1)` : from.name, parent, Number(searchParams.get('workspaceId') ?? 0), from.type, next++, from.content);
+          const content = () => [...entries.values()].forEach((child) => child.parent_id === from.id && copy(child, made.id));
+          trouble.slowCopy ? setTimeout(content, 400) : content();
+          return made;
+        };
+        return { json: { entries: json.entryIds.map((target: number) => copy(entries.get(target)!, json.destinationId)) } };
       }
       const folder = route.match(/^\/folders\/(\w+)\/(count|path)$/);
       if (folder?.[2] === 'count') return { json: { count: [...entries.values()].filter((entry) => entry.parent_id === Number(folder[1])).length } };

@@ -1,7 +1,7 @@
 // drime_upload over stdio against a fake Drime.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { start } from './helpers/start.ts';
 
@@ -18,7 +18,7 @@ test('small uploads: fields, name conflicts, preferences', async (t) => {
   const { call, entries, writes, seen, home } = await start(t);
   const local = path.join(home.home, 'docs', 'raport.txt');
   writeFileSync(local, 'hello');
-  const sent = await call('drime_upload', { localPath: local, destination: '/Umowy', workspaceId: 7, verify: 'full' });
+  const sent = await call('drime_upload', { localPath: local, destination: '/Umowy', workspace: 'Firma', verify: 'full' });
   assert.equal(sent.status, 'done', JSON.stringify(sent));
   assert.equal(sent.verified.checks.length, 4);
   const { body } = seen.find(({ url }) => url.endsWith('/uploads'))!;
@@ -33,7 +33,7 @@ test('small uploads: fields, name conflicts, preferences', async (t) => {
   assert.equal((await call('drime_upload', { text: 'new', name: 'private.txt', onConflict: 'skip' })).status, 'skipped');
   assert.equal((await call('drime_upload', { text: 'x' })).error.code, 'BAD_INPUT');
   assert.equal((await call('drime_upload', { text: 'x', name: 'a/b.txt' })).error.code, 'BAD_INPUT');
-  assert.equal((await call('drime_upload', { text: 'x', name: 'x.txt', workspaceId: 999 })).error.code, 'BAD_INPUT');
+  assert.equal((await call('drime_upload', { text: 'x', name: 'x.txt', workspace: 999 })).error.code, 'BAD_INPUT');
   assert.equal((await call('drime_upload', { localPath: path.join(home.home, '.ssh', 'id_rsa') })).error.code, 'LOCAL_PATH_DENIED');
   assert.equal(writes().length, count);
   assert.ok(entries.has(1));
@@ -45,7 +45,7 @@ test('small uploads: fields, name conflicts, preferences', async (t) => {
   await call('drime_mkdir', { path: '/Inbox' });
   await call('drime_prefs', { action: 'set', key: 'uploadFolder', value: '/Inbox' });
   const inbox = await call('drime_upload', { text: '', name: 'empty.txt' });
-  assert.equal(inbox.result.destination, '/Inbox (prefs.uploadFolder)');
+  assert.equal(inbox.result.destination, 'Inbox (prefs.uploadFolder)');
   assert.equal(inbox.status, 'done', JSON.stringify(inbox));
 });
 
@@ -106,4 +106,34 @@ test('a part the storage keeps refusing: the upload is dropped', async (t) => {
   assert.ok(seen.some(({ url }) => url.endsWith('/abort')));
   assert.ok(!seen.some(({ url }) => url.endsWith('/s3/entries')));
   assert.equal(entries.size, 3);
+});
+
+test('a folder goes with its subfolders, links are left out, and it never mixes with an existing one', async (t) => {
+  const { call, entries, trouble, home } = await start(t);
+  const top = path.join(home.home, 'docs', 'Zdjęcia');
+  mkdirSync(path.join(top, 'a', 'b'), { recursive: true });
+  mkdirSync(path.join(top, 'pusty'));
+  for (let i = 0; i < 9; i++) writeFileSync(path.join(top, 'a', `${i}.txt`), `x${i}`);
+  writeFileSync(path.join(top, 'a', 'b', 'ż.txt'), '');
+  const sent = await call('drime_upload', { localPath: top, destination: 20, verify: 'full' });
+  assert.equal(sent.status, 'done', JSON.stringify(sent));
+  assert.deepEqual([sent.result.files, sent.result.folders, sent.result.workspace], [10, 4, 'Firma']);
+  const deep = [...entries.values()].find(({ name }) => name === 'ż.txt')!;
+  assert.deepEqual(deep.path.split('/').map((id) => entries.get(Number(id))!.name), ['Umowy', 'Zdjęcia', 'a', 'b', 'ż.txt']);
+
+  const size = entries.size;
+  assert.equal((await call('drime_upload', { localPath: top, destination: 20 })).error.code, 'CONFLICT');
+  assert.equal(entries.size, size);
+  symlinkSync(path.join(home.home, '.ssh'), path.join(top, 'link'), 'junction');
+  const again = await call('drime_upload', { localPath: top, destination: 20, onConflict: 'rename' });
+  assert.equal(again.result.folder, 'Zdjęcia (1)');
+  assert.equal(again.status, 'partial');
+  assert.match(again.warnings.at(-1), /Not sent: link/);
+
+  writeFileSync(path.join(top, 'big.bin'), 'x'.repeat(6 * MB));
+  trouble.part = 2;
+  const broken = await call('drime_upload', { localPath: top, name: 'Trzeci' });
+  assert.equal(broken.status, 'partial');
+  assert.match(broken.result.failed[0], /^big\.bin: /);
+  assert.match(broken.verified.checks[0].check, /^10 of 11 files/);
 });

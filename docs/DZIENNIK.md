@@ -100,4 +100,10 @@
 - Naprawione po teście: ustawienia nowego linku (data i uprawnienia przepadały po cichu), strefa czasowa daty. Szczegóły: research/12.
 - Pobieranie bez wskazanego folderu trafia do systemowego folderu Pobrane (`src/local/downloads.ts`); `to` = jednorazowo, `downloadDir` = na stałe.
 - Testy: 107/107.
-- **Następny krok:** F5a (foldery i przenoszenie między workspace'ami, PLAN), wymaganie użytkownika.
+- Następny krok (wtedy): F5a (foldery i przenoszenie między workspace'ami, PLAN), wymaganie użytkownika.
+
+### F5a (2026-12-22)
+- Wysyłanie całych folderów (`src/recipes/upload-folder.ts`), przenoszenie i kopiowanie między workspace'ami, test na żywo.
+- Zasada „nazwy zamiast numerów” (PLAN §3.4b) w całym serwerze; workspace można podać nazwą.
+- Testy: 110/110, oba skrypty na żywo zielone. Ustalenia: research/12.
+- **Następny krok:** F6 (trasy spoza OpenAPI) albo F7, według PLAN.

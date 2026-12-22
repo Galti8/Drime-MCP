@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,6 +16,8 @@ import type { Call } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { settle } from '../result/verify.ts';
 import { expandPlace, getEntry, listFolder, nameTaken, resolveFolder, type Entry, type Found, type Ref } from './path.ts';
+import { uploadFolder } from './upload-folder.ts';
+import { workspaceName } from './workspaces.ts';
 
 export interface UploadInput {
   localPath?: string;
@@ -24,7 +27,7 @@ export interface UploadInput {
   name?: string;
   onConflict?: 'fail' | 'skip' | 'rename';
   verify?: 'basic' | 'full';
-  workspaceId?: number;
+  workspace?: number;
 }
 
 /** Bytes to send, from memory or from an open file. */
@@ -65,7 +68,7 @@ function fromMemory(data: Uint8Array<ArrayBuffer>): Source {
   return { size: data.length, read: async (start, length) => data.subarray(start, start + length), unchanged: async () => true, close: async () => {} };
 }
 
-async function fromFile(localPath: string): Promise<Source> {
+export async function fromFile(localPath: string): Promise<Source> {
   const real = checkLocalPath(expandPlace(localPath, 'local'), 'read', readPrefs().localAccess);
   let handle: FileHandle;
   try {
@@ -76,7 +79,7 @@ async function fromFile(localPath: string): Promise<Source> {
   const before = await handle.stat();
   if (!before.isFile()) {
     await handle.close();
-    throw new DrimeError('BAD_INPUT', `Not a file: ${localPath}. Folders have to be sent file by file`);
+    throw new DrimeError('BAD_INPUT', `Not a file: ${localPath}`);
   }
   return {
     size: before.size,
@@ -192,37 +195,61 @@ async function sendParts({ client, folder, name, signal }: Target, source: Sourc
   return fileEntry;
 }
 
-async function sha256Of(source: Source): Promise<string> {
+/** Sends one file under a name that was free a moment ago, and finds out what happened when Drime's answer is unclear. */
+export async function sendFile(target: Target, source: Source, progress: (done: number, total: number) => void): Promise<{ entry: Entry; warning?: string }> {
+  try {
+    return { entry: source.size > PART ? await sendParts(target, source, progress) : await sendWhole(target, source) };
+  } catch (error) {
+    if (!(error instanceof DrimeError) || error.code !== 'UNCERTAIN') throw error;
+    // The name was free, so a file with it and the right size is ours.
+    const entry = (await listFolder(target.client, target.folder, target.signal)).items.find((item) => item.name === target.name && item.file_size === source.size);
+    if (!entry) throw error;
+    return { entry, warning: `Drime answered: ${error.message}. The file is there anyway.` };
+  }
+}
+
+export async function sha256Of(source: Source): Promise<string> {
   const hash = createHash('sha256');
   for (let start = 0; start < source.size; start += PART) hash.update(await source.read(start, Math.min(PART, source.size - start)));
   return hash.digest('hex');
 }
 
-export async function upload({ client, mcp }: Call, input: UploadInput): Promise<Envelope> {
+/** The local folder to send, or undefined when it is a file. */
+function localFolder(localPath: string | undefined): string | undefined {
+  if (localPath === undefined) return undefined;
+  const real = checkLocalPath(expandPlace(localPath, 'local'), 'read', readPrefs().localAccess);
+  return statSync(real, { throwIfNoEntry: false })?.isDirectory() ? real : undefined;
+}
+
+export async function upload(call: Call, input: UploadInput): Promise<Envelope> {
+  const { client, mcp } = call;
   const signal = mcp.mcpReq.signal;
   const prefs = readPrefs();
-  const opened = await openSource(input);
+  const top = input.text === undefined && input.base64 === undefined ? localFolder(input.localPath) : undefined;
+  const opened = top ? { source: undefined, name: checkName(input.name ?? path.basename(top)) } : await openSource(input);
   const { source } = opened;
   let { name } = opened;
   try {
     const destination = input.destination ?? prefs.uploadFolder ?? '/';
     const from = input.destination !== undefined ? '' : prefs.uploadFolder ? ' (prefs.uploadFolder)' : ' (default: main folder)';
-    const folder = await resolveFolder(client, destination, input.workspaceId, signal);
-    const where = { destination: `${destination}${from}`, workspaceId: folder.workspaceId };
+    const folder = await resolveFolder(client, destination, input.workspace, signal);
+    const where = { destination: `${folder.entry?.name ?? 'main folder'}${from}`, workspace: await workspaceName(client, folder.workspaceId, signal) };
 
     const { taken, names } = await nameTaken(client, folder, name, signal);
     const onConflict = input.onConflict ?? prefs.onConflict ?? 'fail';
     const warnings: string[] = [];
     if (taken && onConflict === 'fail') {
-      throw new DrimeError('CONFLICT', `"${taken.name}" already exists in this folder; Drime would replace it`, undefined, { existing: compactEntry(taken), onConflict: ['rename', 'skip'] });
+      throw new DrimeError('CONFLICT', `"${taken.name}" already exists in this folder${source ? '; Drime would replace it' : ''}`, undefined, { existing: compactEntry(taken), onConflict: ['rename', 'skip'] });
     }
     if (taken && onConflict === 'skip') {
       return { status: 'skipped', action: 'upload', result: { ...where, existing: compactEntry(taken) }, warnings: ['An entry with this name already exists, so nothing was sent.'] };
     }
     if (taken) {
-      warnings.push(`"${name}" was taken, so the file got a new name.`);
+      warnings.push(`"${name}" was taken, so the ${source ? 'file' : 'folder'} got a new name.`);
       name = freeName(name, names);
     }
+    const full = (input.verify ?? prefs.verify) === 'full';
+    if (!source) return await uploadFolder(call, top!, folder, name, full, where, warnings);
 
     const started = Date.now();
     const target: Target = { client, folder, name, signal };
@@ -230,18 +257,11 @@ export async function upload({ client, mcp }: Call, input: UploadInput): Promise
       record('upload', { entryId: entry?.id, name, parentId: folder.id, workspaceId: folder.workspaceId, localPath: input.localPath }, started, status, passed);
     let entry: Entry | undefined;
     try {
-      try {
-        entry = source.size > PART ? await sendParts(target, source, progressReporter(mcp)) : await sendWhole(target, source);
-      } catch (error) {
-        if (!(error instanceof DrimeError) || error.code !== 'UNCERTAIN') throw error;
-        // The name was free a moment ago, so a file with it and the right size is ours.
-        entry = (await listFolder(client, folder, signal)).items.find((item) => item.name === name && item.file_size === source.size);
-        if (!entry) throw error;
-        warnings.push(`Drime answered: ${error.message}. The file is there anyway.`);
-      }
+      const sent = await sendFile(target, source, progressReporter(mcp));
+      entry = sent.entry;
+      if (sent.warning) warnings.push(sent.warning);
       const { id } = entry;
       const ctx: OpContext = { client, params: {}, signal };
-      const full = (input.verify ?? prefs.verify) === 'full';
       const checks =
         (await settle(async () => {
           const now = await getEntry(client, id, signal);
@@ -257,18 +277,18 @@ export async function upload({ client, mcp }: Call, input: UploadInput): Promise
       journal(status, entry, passed);
       return {
         status, action: 'upload', verified: { passed, checks }, result: { ...where, file: compactEntry(entry) }, warnings: warnings.length > 0 ? warnings : undefined,
-        next: passed ? undefined : `The file was sent (id ${id}), but the check does not agree. Look at it before sending it again.`,
+        next: passed ? undefined : `"${name}" was sent, but the check does not agree. Look at it before sending it again.`,
       };
     } catch (error) {
       journal(signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error', entry);
       throw error;
     }
   } finally {
-    await source.close();
+    await source?.close();
   }
 }
 
-async function compareHash(client: DrimeClient, id: number, sha256: string, signal: AbortSignal): Promise<Check> {
+export async function compareHash(client: DrimeClient, id: number, sha256: string, signal: AbortSignal): Promise<Check> {
   const { verified } = (await client.request({
     method: 'POST', path: `/file-entries/${id}/verify-integrity`, body: { sha256 }, idempotent: true, timeoutMs: 300_000, signal,
   })) as { verified?: boolean };

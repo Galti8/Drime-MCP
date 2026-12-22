@@ -6,6 +6,7 @@ import { DrimeError } from '../http/errors.ts';
 import { download } from '../recipes/download.ts';
 import { expandPlace, listFolder, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
 import { checkName, upload } from '../recipes/upload.ts';
+import { findWorkspace, workspaceName } from '../recipes/workspaces.ts';
 import { describeEntry } from '../registry/ops.ts';
 import { fold, getOperation } from '../registry/search.ts';
 import type { Params } from '../registry/types.ts';
@@ -15,7 +16,9 @@ import { readJournal } from '../result/journal.ts';
 
 const ref = z.union([z.number().int().positive(), z.string().min(1)]).describe('An id, a path like "/Folder/file.txt", or "@place/file.txt" from the preferences');
 const refs = z.array(ref).min(1).max(100).describe('Ids or paths');
-const workspaceId = z.number().int().nonnegative().optional().describe('For paths: which workspace (0 = personal). Omit it unless the user named one');
+const workspace = z.union([z.number().int().nonnegative(), z.string().min(1)]).optional().describe('For paths: name of the workspace ("personal" = the main one). Omit it unless the user named one');
+type Space = string | number | undefined;
+const toWorkspace = workspace.describe('Workspace of the destination path, when it differs from "workspace"');
 const page = z.number().int().positive().optional();
 const perPage = z.number().int().min(1).max(200).optional();
 const type = z.enum(['folder', 'image', 'text', 'audio', 'video', 'pdf']).optional();
@@ -26,7 +29,8 @@ const READ = { readOnlyHint: true, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
 
-const run = (call: Call, id: string, params: Params, options = {}) => execute(call, getOperation(id)!, params, options);
+const run = (call: Call, id: string, params: Params, options: Parameters<typeof execute>[3] = {}) => execute(call, getOperation(id)!, params, options);
+const namesIn = (items: Item[]) => ({ names: items.map(({ entry }) => entry.name as string) });
 
 type Item = Found & { id: number; entry: Entry };
 
@@ -45,11 +49,11 @@ async function resolveItems({ client, mcp }: Call, items: Ref[], workspace?: num
   return [...found.values()];
 }
 
-function sameWorkspace(items: Item[], destination?: Found): number {
-  const spaces = new Set([...items, ...(destination ? [destination] : [])].map((item) => item.workspaceId));
-  // How Drime treats this was never confirmed, and a wrong guess could lose files.
-  if (spaces.size > 1) throw new DrimeError('BAD_INPUT', `Everything has to be in one workspace; these are in ${[...spaces].join(' and ')}. Download and upload to get a file into another one`);
-  return [...spaces][0]!;
+async function requireOneSource({ client, mcp }: Call, items: Item[]): Promise<void> {
+  const spaces = [...new Set(items.map((item) => item.workspaceId))];
+  if (spaces.length === 1) return;
+  const names = await Promise.all(spaces.map((id) => workspaceName(client, id, mcp.mcpReq.signal)));
+  throw new DrimeError('BAD_INPUT', `These items are in different workspaces (${names.join(', ')}). Make one call for each`);
 }
 
 function outsideItself(items: Item[], destination: Found): void {
@@ -65,7 +69,7 @@ async function requireFree(call: Call, folder: Found, wanted: Array<{ id: number
   const taken = new Map(items.map((item) => [fold(item.name), item.id as number]));
   for (const { id, name } of wanted) {
     const owner = taken.get(fold(name));
-    if (owner !== undefined && owner !== id) throw new DrimeError('CONFLICT', `"${name}" already exists there (id ${owner})`);
+    if (owner !== undefined && owner !== id) throw new DrimeError('CONFLICT', `"${name}" already exists there`);
     taken.set(fold(name), id);
   }
   return items;
@@ -91,25 +95,25 @@ async function mkdir(call: Call, input: string, workspace?: number): Promise<Rep
   return { ...(reply as Envelope), result: { ...((reply as Envelope).result as object), created } };
 }
 
-async function move(call: Call, { items: input, destination, newName, workspaceId: workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspaceId?: number }): Promise<Reply> {
+async function move(call: Call, { items: input, destination, newName, workspace, toWorkspace = workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspace?: number; toWorkspace?: number }): Promise<Reply> {
   const { client, mcp } = call;
   if (destination === undefined && newName === undefined) throw new DrimeError('BAD_INPUT', 'Give destination, newName or both');
   if (newName !== undefined && input.length > 1) throw new DrimeError('BAD_INPUT', 'newName works for one item at a time');
   const name = newName === undefined ? undefined : checkName(newName);
   const items = await resolveItems(call, input, workspace);
   const [first] = items as [Item];
-  const target = destination === undefined ? undefined : await resolveFolder(client, destination, workspace, mcp.mcpReq.signal);
-  const space = sameWorkspace(items, target);
+  const target = destination === undefined ? undefined : await resolveFolder(client, destination, toWorkspace, mcp.mcpReq.signal);
+  await requireOneSource(call, items);
   const wanted = items.map(({ id, entry }) => ({ id, name: name ?? (entry.name as string) }));
 
   if (!target) {
-    const parent: Found = { id: first.entry.parent_id ?? null, workspaceId: space, isFolder: true };
+    const parent: Found = { id: first.entry.parent_id ?? null, workspaceId: first.workspaceId, isFolder: true };
     await requireFree(call, parent, wanted);
-    return run(call, 'files.update', { entryId: first.id, name });
+    return run(call, 'files.update', { entryId: first.id, name }, namesIn(items));
   }
   outsideItself(items, target);
   const there = await requireFree(call, target, wanted);
-  const steps: Array<[string, Params]> = [['files.move', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: space }]];
+  const steps: Array<[string, Params]> = [['files.move', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }]];
   if (name !== undefined) {
     // The old name may be taken in the new folder: then the file travels under a temporary one.
     if (there.some((item) => item.id !== first.id && fold(item.name) === fold(first.entry.name))) {
@@ -120,31 +124,31 @@ async function move(call: Call, { items: input, destination, newName, workspaceI
   let reply: Reply | undefined;
   for (const [index, [id, params]] of steps.entries()) {
     try {
-      reply = await run(call, id, params);
+      reply = await run(call, id, params, namesIn(items));
     } catch (error) {
-      if (index > 0 && error instanceof DrimeError) error.next = `Step ${index + 1} of ${steps.length} (${id}) failed after the earlier ones worked. Look at entry ${first.id} with drime_info before doing more.`;
+      if (index > 0 && error instanceof DrimeError) error.next = `Step ${index + 1} of ${steps.length} (${id}) failed after the earlier ones worked. Look at "${first.entry.name}" with drime_info and its id before doing more.`;
       throw error;
     }
     if (isAnswer(reply) && reply.status !== 'done') {
-      return index === 0 ? reply : { ...reply, status: 'partial', next: `Step ${index + 1} of ${steps.length} (${id}) is not confirmed. Look at entry ${first.id} with drime_info.` };
+      return index === 0 ? reply : { ...reply, status: 'partial', next: `Step ${index + 1} of ${steps.length} (${id}) is not confirmed. Look at "${first.entry.name}" with drime_info and its id.` };
     }
   }
   return reply!;
 }
 
-async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number): Promise<Reply> {
+async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number, toWorkspace = workspace): Promise<Reply> {
   const items = await resolveItems(call, input, workspace);
-  const target = await resolveFolder(call.client, destination, workspace, call.mcp.mcpReq.signal);
-  const space = sameWorkspace(items, target);
+  const target = await resolveFolder(call.client, destination, toWorkspace, call.mcp.mcpReq.signal);
+  await requireOneSource(call, items);
   outsideItself(items, target);
-  return run(call, 'files.copy', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: space });
+  return run(call, 'files.copy', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }, namesIn(items));
 }
 
 async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boolean, workspace?: number): Promise<Reply> {
   const { client, mcp } = call;
   const items = await resolveItems(call, input, workspace);
   const ids = items.map(({ id }) => id);
-  if (!permanent) return run(call, 'files.trash', { entryIds: ids });
+  if (!permanent) return run(call, 'files.trash', { entryIds: ids }, namesIn(items));
 
   const lines: string[] = [];
   for (const { id, isFolder, entry } of items) {
@@ -155,10 +159,10 @@ async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boo
   if (stop) return stop;
   const outside = items.filter(({ entry }) => !entry.deleted_at).map(({ id }) => id);
   if (outside.length > 0) {
-    const trashed = await run(call, 'files.trash', { entryIds: outside });
+    const trashed = await run(call, 'files.trash', { entryIds: outside }, namesIn(items.filter(({ id }) => outside.includes(id))));
     if (!isAnswer(trashed) || trashed.status !== 'done') return trashed;
   }
-  return run(call, 'files.deleteForever', { entryIds: ids }, { approved: true });
+  return run(call, 'files.deleteForever', { entryIds: ids }, { approved: true, ...namesIn(items) });
 }
 
 interface LinkInput {
@@ -169,7 +173,7 @@ interface LinkInput {
   allowDownload?: boolean;
   allowEdit?: boolean;
   confirm?: boolean;
-  workspaceId?: number;
+  workspace?: number;
 }
 
 const withUrl = (reply: Reply): Reply => {
@@ -177,7 +181,7 @@ const withUrl = (reply: Reply): Reply => {
   return hash ? ({ ...reply, result: { url: `https://app.drime.cloud/drive/shares/${hash}`, ...((reply as Envelope).result as object) } } as Envelope) : reply;
 };
 
-async function link(call: Call, { item, action, password, expiresAt, allowDownload, allowEdit, confirm: agreed, workspaceId: workspace }: LinkInput): Promise<Reply> {
+async function link(call: Call, { item, action, password, expiresAt, allowDownload, allowEdit, confirm: agreed, workspace }: LinkInput): Promise<Reply> {
   const { id: entryId } = notMain(await resolve(call.client, item, workspace, call.mcp.mcpReq.signal));
   const get = async () => withUrl(await run(call, 'links.get', { entryId }));
   if (action === 'get') return get();
@@ -211,24 +215,27 @@ async function info({ client, mcp }: Call, item: Ref, workspace?: number): Promi
     names.unshift(...path.map(({ name }) => name));
   }
   const count = isFolder ? ((await client.request({ path: `/folders/${entry.id}/count`, signal })) as { count?: number }).count : undefined;
-  return { status: 'done', action: 'info', result: { ...compactEntry(entry), workspaceId: space, path: `/${names.join('/')}`, description: entry.description ?? undefined, items: count } };
+  return { status: 'done', action: 'info', result: { ...compactEntry(entry), workspace: await workspaceName(client, space, signal), path: `/${names.join('/')}`, description: entry.description ?? undefined, items: count } };
 }
 
 export function registerCore(server: McpServer, client: DrimeClient): void {
+  const space = (wanted: Space, mcp: Call['mcp']) => findWorkspace(client, wanted, mcp.mcpReq.signal);
+
   server.registerTool(
     'drime_list',
     {
       title: 'List a Drime folder',
       description: `Shows one page of a folder; without "folder" the main folder. Look at page.hasMore.${MORE}`,
       inputSchema: z.object({
-        folder: ref.optional(), type, page, perPage, workspaceId,
+        folder: ref.optional(), type, page, perPage, workspace,
         orderBy: z.enum(['updated_at', 'created_at', 'name', 'file_size']).optional(), orderDir: z.enum(['asc', 'desc']).optional(),
       }),
       annotations: READ,
     },
-    ({ folder = '/', workspaceId, ...rest }, mcp) =>
+    ({ folder = '/', workspace, ...rest }, mcp) =>
       respond('drime_list', async () => {
         const call = { server, client, mcp };
+        const workspaceId = await space(workspace, mcp);
         const { id } = await resolveFolder(client, folder, workspaceId, mcp.mcpReq.signal);
         // An id brings its own workspace; only the main folder depends on the asked one.
         return run(call, 'files.list', { ...rest, ...(id === null ? { workspaceId } : { folderId: id }) });
@@ -242,20 +249,20 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
       description:
         'Finds files and folders by name in one workspace. When nothing fits, "next" tells you to ask the user about the other workspaces; do not search them unasked. ' +
         `filter shows only starred, shared, recent or trashed entries.${MORE}`,
-      inputSchema: z.object({ query: z.string().min(1), type, filter: z.enum(['starred', 'shared', 'recent', 'trash']).optional(), page, perPage, workspaceId }),
+      inputSchema: z.object({ query: z.string().min(1), type, filter: z.enum(['starred', 'shared', 'recent', 'trash']).optional(), page, perPage, workspace }),
       annotations: READ,
     },
-    ({ filter, ...rest }, mcp) =>
-      respond('drime_search', () => {
+    ({ filter, workspace, ...rest }, mcp) =>
+      respond('drime_search', async () => {
         const flag = filter && { starred: 'starredOnly', shared: 'sharedOnly', recent: 'recentOnly', trash: 'deletedOnly' }[filter];
-        return run({ server, client, mcp }, 'files.list', { ...rest, ...(flag ? { [flag]: true } : {}) });
+        return run({ server, client, mcp }, 'files.list', { ...rest, workspaceId: await space(workspace, mcp), ...(flag ? { [flag]: true } : {}) });
       }),
   );
 
   server.registerTool(
     'drime_info',
-    { title: 'Show a Drime entry', description: `Size, dates, full path and link state of one file or folder.${MORE}`, inputSchema: z.object({ item: ref, workspaceId }), annotations: READ },
-    ({ item, workspaceId }, mcp) => respond('drime_info', () => info({ server, client, mcp }, item, workspaceId)),
+    { title: 'Show a Drime entry', description: `Size, dates, full path and link state of one file or folder. Drime updates the size of a folder late, so call it approximate.${MORE}`, inputSchema: z.object({ item: ref, workspace }), annotations: READ },
+    ({ item, workspace }, mcp) => respond('drime_info', async () => info({ server, client, mcp }, item, await space(workspace, mcp))),
   );
 
   server.registerTool(
@@ -263,18 +270,18 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
     {
       title: 'Create a Drime folder',
       description: `Creates a folder and the missing folders above it. An existing folder is left as it is.${MORE}`,
-      inputSchema: z.object({ path: z.string().min(1).describe('For example "/Invoices/2027"'), workspaceId }),
+      inputSchema: z.object({ path: z.string().min(1).describe('For example "/Invoices/2027"'), workspace }),
       annotations: { ...WRITE, idempotentHint: true },
     },
-    ({ path, workspaceId }, mcp) => respond('drime_mkdir', () => mkdir({ server, client, mcp }, path, workspaceId)),
+    ({ path, workspace }, mcp) => respond('drime_mkdir', async () => mkdir({ server, client, mcp }, path, await space(workspace, mcp))),
   );
 
   server.registerTool(
     'drime_upload',
     {
-      title: 'Upload a file to Drime',
+      title: 'Upload a file or folder to Drime',
       description:
-        'Sends one file: localPath (full path on this computer), text or base64 (small content, needs name). Never replaces an existing file. ' +
+        'Sends a file or a whole folder with its subfolders: localPath (full path on this computer), or a small file as text or base64 (needs name). Never replaces a file and never mixes with an existing folder. ' +
         `Defaults for destination, onConflict and verify come from the preferences. If the call was interrupted, look at drime_history before repeating it.${MORE}`,
       inputSchema: z.object({
         localPath: z.string().min(1).optional(),
@@ -284,11 +291,11 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
         name: z.string().optional().describe('Name in Drime; needed for text and base64'),
         onConflict: z.enum(['fail', 'skip', 'rename']).optional().describe('When the name is taken. Default: fail'),
         verify: z.enum(['basic', 'full']).optional().describe('full: Drime also compares the SHA-256'),
-        workspaceId,
+        workspace,
       }),
       annotations: WRITE,
     },
-    (input, mcp) => respond('drime_upload', () => upload({ server, client, mcp }, input)),
+    (input, mcp) => respond('drime_upload', async () => upload({ server, client, mcp }, { ...input, workspace: await space(input.workspace, mcp) })),
   );
 
   server.registerTool(
@@ -305,33 +312,35 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
         asText: z.boolean().optional(),
         offset: z.number().int().nonnegative().optional().describe('With asText: first character to return'),
         overwrite: z.boolean().optional().describe('Replace an existing local file; only if the user agreed'),
-        workspaceId,
+        workspace,
       }),
       annotations: DESTRUCTIVE,
     },
-    (input, mcp) => respond('drime_download', () => download({ server, client, mcp }, input)),
+    (input, mcp) => respond('drime_download', async () => download({ server, client, mcp }, { ...input, workspace: await space(input.workspace, mcp) })),
   );
 
   server.registerTool(
     'drime_move',
     {
       title: 'Move or rename in Drime',
-      description: `Moves files and folders into an existing folder, renames one (newName, keep the extension), or both. Never replaces anything.${MORE}`,
-      inputSchema: z.object({ items: refs, destination: ref.optional(), newName: z.string().optional(), workspaceId }),
+      description: `Moves files and folders into an existing folder, also of another workspace (toWorkspace), renames one (newName, keep the extension), or both. Never replaces anything.${MORE}`,
+      inputSchema: z.object({ items: refs, destination: ref.optional(), newName: z.string().optional(), workspace, toWorkspace }),
       annotations: WRITE,
     },
-    (input, mcp) => respond('drime_move', () => move({ server, client, mcp }, input)),
+    ({ workspace, toWorkspace = workspace, ...input }, mcp) =>
+      respond('drime_move', async () => move({ server, client, mcp }, { ...input, workspace: await space(workspace, mcp), toWorkspace: await space(toWorkspace, mcp) })),
   );
 
   server.registerTool(
     'drime_copy',
     {
       title: 'Copy in Drime',
-      description: `Copies files and folders into an existing folder. Drime picks the names of the copies; read them in the result.${MORE}`,
-      inputSchema: z.object({ items: refs, destination: ref, workspaceId }),
+      description: `Copies files and folders into an existing folder, also of another workspace (toWorkspace). Drime picks the names of the copies; read them in the result.${MORE}`,
+      inputSchema: z.object({ items: refs, destination: ref, workspace, toWorkspace }),
       annotations: WRITE,
     },
-    ({ items, destination, workspaceId }, mcp) => respond('drime_copy', () => copy({ server, client, mcp }, items, destination, workspaceId)),
+    ({ items, destination, workspace, toWorkspace = workspace }, mcp) =>
+      respond('drime_copy', async () => copy({ server, client, mcp }, items, destination, await space(workspace, mcp), await space(toWorkspace, mcp))),
   );
 
   server.registerTool(
@@ -339,10 +348,11 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
     {
       title: 'Delete in Drime',
       description: `Moves files and folders to the trash, where they can be restored. permanent: true deletes for good and needs the user's agreement.${MORE}`,
-      inputSchema: z.object({ items: refs, permanent: z.boolean().optional(), confirm, workspaceId }),
+      inputSchema: z.object({ items: refs, permanent: z.boolean().optional(), confirm, workspace }),
       annotations: DESTRUCTIVE,
     },
-    ({ items, permanent = false, confirm, workspaceId }, mcp) => respond('drime_delete', () => remove({ server, client, mcp }, items, permanent, confirm, workspaceId)),
+    ({ items, permanent = false, confirm, workspace }, mcp) =>
+      respond('drime_delete', async () => remove({ server, client, mcp }, items, permanent, confirm, await space(workspace, mcp))),
   );
 
   server.registerTool(
@@ -353,14 +363,14 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
       inputSchema: z.object({
         action: z.enum(['list', 'restore', 'empty']),
         ids: z.array(z.number().int().positive()).min(1).max(100).optional().describe('For restore: ids from action "list"'),
-        page, perPage, confirm, workspaceId,
+        page, perPage, confirm, workspace,
       }),
       annotations: DESTRUCTIVE,
     },
-    ({ action, ids, page, perPage, confirm, workspaceId }, mcp) =>
-      respond('drime_trash', () => {
+    ({ action, ids, page, perPage, confirm, workspace }, mcp) =>
+      respond('drime_trash', async () => {
         const call = { server, client, mcp };
-        if (action === 'list') return run(call, 'files.list', { deletedOnly: true, page, perPage, workspaceId });
+        if (action === 'list') return run(call, 'files.list', { deletedOnly: true, page, perPage, workspaceId: await space(workspace, mcp) });
         if (action === 'empty') return run(call, 'trash.empty', {}, { confirm });
         if (!ids) throw new DrimeError('BAD_INPUT', 'restore needs ids; get them with action "list"');
         return run(call, 'files.restore', { entryIds: ids });
@@ -381,11 +391,11 @@ export function registerCore(server: McpServer, client: DrimeClient): void {
         expiresAt: z.string().min(1).nullable().optional().describe('Date, time and the user\'s time zone, like 2027-01-31T23:59:00+01:00; null removes it (update)'),
         allowDownload: z.boolean().optional(),
         allowEdit: z.boolean().optional(),
-        confirm, workspaceId,
+        confirm, workspace,
       }),
       annotations: DESTRUCTIVE,
     },
-    (input, mcp) => respond('drime_link', () => link({ server, client, mcp }, input)),
+    (input, mcp) => respond('drime_link', async () => link({ server, client, mcp }, { ...input, workspace: await space(input.workspace, mcp) })),
   );
 
   server.registerTool(

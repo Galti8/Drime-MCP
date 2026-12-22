@@ -20,7 +20,7 @@ export interface DownloadInput {
   asText?: boolean;
   offset?: number;
   overwrite?: boolean;
-  workspaceId?: number;
+  workspace?: number;
 }
 
 const MAX_TEXT_BYTES = 1024 * 1024;
@@ -108,7 +108,7 @@ export function localTarget(to: string | undefined, name: string, downloads = sy
 export async function download(call: Call, input: DownloadInput): Promise<Envelope> {
   const { client, mcp } = call;
   const { signal } = mcp.mcpReq;
-  const { entry } = await resolve(client, input.item, input.workspaceId, signal);
+  const { entry } = await resolve(client, input.item, input.workspace, signal);
   if (!entry) throw new DrimeError('BAD_INPUT', 'The whole main folder cannot be downloaded at once. Choose folders or files');
   if (input.asText) return asText(call, entry, input.offset ?? 0);
 

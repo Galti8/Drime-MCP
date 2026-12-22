@@ -65,3 +65,18 @@ Przez serwer MCP działają na żywo: `drime_status`, `drime_list`, `drime_info`
 | kopia do innego folderu zachowuje nazwę, obok oryginału dostaje `(1)` przed rozszerzeniem | bez zmian |
 | przywrócenie z kosza: wraca na poprzednie miejsce | bez zmian |
 | gwiazdka: lista ulubionych raz spóźniła się o ok. 5 s | czekanie do 15 s |
+
+## Foldery i workspace'y (F5a, 2026-12-22)
+`scripts/test-live-folders.mjs`: 73 pliki, 2 podfoldery, 28 MB, przestrzeń osobista i drugi workspace; na końcu wszystko usunięte.
+
+| Ustalenie | Skutek w kodzie |
+|---|---|
+| **move z `workspaceId` źródła = 200, ale wpis zostaje ze starym `workspace_id` pod folderem z drugiego workspace'u i nie widać go na żadnej liście**; z `workspaceId` celu przechodzi razem z zawartością | `chooseWorkspace` zawsze bierze workspace folderu docelowego; kontrola sprawdza też `workspace_id` |
+| copy między workspace'ami działa, źródło bez zmian | `toWorkspace` |
+| **copy folderu działa w tle**: odpowiedź od razu, po ok. 1 s 6 z 73 plików, po ok. 6 s komplet | kontrola liczy pliki i bajty w całym drzewie (do 50 folderów), czeka do 60 s |
+| `file_size` folderu jest opóźniony o wiele sekund i bywa za mały | nie służy do kontroli, pominięty w podglądach usuwania |
+| przeniesienie do głównego folderu innego workspace'u (`destinationId: null`) i z powrotem działa | bez zmian |
+| link zostaje po przeniesieniu: ten sam adres i ustawienia | bez zmian; dostęp osób po przeniesieniu niesprawdzony |
+| ZIP folderu po rozpakowaniu: 73/73 zgodne SHA-256 | bez zmian |
+| upload z `relativePath` „a/b/plik” tworzy foldery | nieużywane: foldery tworzymy jawnie |
+| wysłanie 73 plików: ok. 17 s, z porównaniem SHA-256 ok. 25 s | 4 pliki naraz, postęp po każdym |

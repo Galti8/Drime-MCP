@@ -2,58 +2,21 @@
 // It WRITES to the account: everything happens in one new folder, which is deleted for good at the end. Nothing else is touched.
 // Usage: node scripts/test-live.mjs --write
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Client } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 if (process.argv[2] !== '--write' || process.argv.length !== 3) {
   console.error('Usage: node scripts/test-live.mjs --write   (writes to your Drime account, then cleans up)');
   process.exit(2);
 }
-const FOLDER = '_drime-mcp-test';
-const local = mkdtempSync(path.join(tmpdir(), 'drime-live-'));
-const client = new Client({ name: 'test-live', version: '1' }, { capabilities: {}, versionNegotiation: { mode: 'auto' } });
-await client.connect(
-  new StdioClientTransport({
-    command: process.execPath, args: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
-    // Own preferences and journal, so the user's are neither used nor changed.
-    env: { ...process.env, DRIME_MCP_HOME: path.join(local, 'home') },
-  }),
-);
-const results = [];
-const need = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-async function call(name, args = {}) {
-  const result = await client.callTool({ name, arguments: args }, { timeout: 300_000 });
-  return JSON.parse(result.content[0].text);
-}
-/** Calls a tool that has to succeed, including its read-back. */
-async function done(name, args) {
-  const reply = await call(name, args);
-  need(reply.status === 'done' && reply.verified?.passed !== false, `${name}: ${JSON.stringify({ status: reply.status, error: reply.error, verified: reply.verified, warnings: reply.warnings })}`);
-  return reply;
-}
-const run = (id, params) => done('drime_run', { id, params });
-async function check(name, action) {
-  const start = Date.now();
-  try {
-    results.push([name, 'ok', JSON.stringify((await action()) ?? ''), Date.now() - start]);
-  } catch (error) {
-    results.push([name, 'FAILED', error.message, Date.now() - start]);
-  }
-}
+const { call, check, done, finish, FOLDER, local, need, results, run } = await import('./live-harness.mjs');
 const names = async (folder) => (await done('drime_list', { folder, perPage: 200 })).result.items.map(({ name }) => name).sort();
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const at = (rest) => `/${FOLDER}/${rest}`;
 
 let root;
-let failed = true;
 try {
-  const made = await call('drime_mkdir', { path: `/${FOLDER}`, workspaceId: 0 });
+  const made = await call('drime_mkdir', { path: `/${FOLDER}`, workspace: 'personal' });
   if (made.status !== 'done') throw new Error(made.status === 'skipped' ? `${FOLDER} already exists in Drime. Check it and remove it yourself, then run this again.` : JSON.stringify(made));
   root = made.result.folder.id;
 
@@ -151,7 +114,7 @@ try {
     await done('drime_delete', { items: [id.big], permanent: true, confirm: true });
   });
   await check('search inside the account finds a new file', async () => {
-    const found = await done('drime_search', { query: 'inside.txt', workspaceId: 0 });
+    const found = await done('drime_search', { query: 'inside.txt', workspace: 'personal' });
     return { found: found.result.items.some(({ name }) => name === 'inside.txt') };
   });
   await check('history has every change', async () => (await done('drime_history', { limit: 200 })).result.items.length);
@@ -163,14 +126,9 @@ try {
     await check('cleanup', async () => {
       await done('drime_delete', { items: [root], permanent: true, confirm: true });
       need(!(await names('/')).includes(FOLDER), `${FOLDER} is still in Drime; remove it yourself`);
-      const trash = (await done('drime_trash', { action: 'list', perPage: 200, workspaceId: 0 })).result.items;
+      const trash = (await done('drime_trash', { action: 'list', perPage: 200, workspace: 'personal' })).result.items;
       return { leftInTrash: trash.filter(({ id, name }) => id >= root && name).length };
     });
   }
-  await client.close();
-  rmSync(local, { recursive: true, force: true });
-  failed = results.some(([, state]) => state !== 'ok');
+  await finish();
 }
-console.log('| Check | Result | Details | ms |\n|---|---|---|---|');
-for (const row of results) console.log(`| ${row.map((cell) => String(cell).replaceAll('|', '\\|')).join(' | ')} |`);
-process.exitCode = failed ? 1 : 0;

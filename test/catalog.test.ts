@@ -20,8 +20,8 @@ test('find, describe and helpful errors', async (t) => {
 test('a file missing in the default workspace: the model is told to ask about the others, and nothing else is searched', async (t) => {
   const { run, seen } = await start(t);
   const missing = await run('files.list', { query: 'umowa najmu' });
-  assert.deepEqual(missing.workspace, { id: 0, from: 'default' });
-  assert.match(missing.next, /ask whether to look in the other workspaces: "Firma" \(7\), "Archiwum" \(8\)/);
+  assert.deepEqual(missing.workspace, { id: 0, from: 'default', name: 'personal' });
+  assert.match(missing.next, /ask whether to look in the other workspaces: "Firma", "Archiwum"\./);
   assert.match(missing.warnings[0], /only found something similar/);
   assert.deepEqual(seen.filter((request) => request.url.includes('query=')).map((request) => new URL(request.url, 'http://x').searchParams.get('workspaceId')), ['0']);
 
@@ -34,7 +34,7 @@ test('a file missing in the default workspace: the model is told to ask about th
 test('an entry of another workspace works without naming the workspace', async (t) => {
   const { run, seen, entries } = await start(t);
   const folder = await run('files.list', { folderId: 20 });
-  assert.deepEqual(folder.workspace, { id: 7, from: 'entry' });
+  assert.deepEqual(folder.workspace, { id: 7, from: 'entry', name: 'Firma' });
   assert.equal(folder.result.items.length, 1);
   assert.equal((await run('files.update', { entryId: 21, name: 'nowa.pdf' })).status, 'done');
   assert.equal(entries.get(21)!.name, 'nowa.pdf');
@@ -46,13 +46,13 @@ test('a workspace that does not exist is an error, not an empty list, and the pr
   const { run, call, writes } = await start(t);
   const wrong = await run('files.list', { workspaceId: 999 });
   assert.equal(wrong.error.code, 'BAD_INPUT');
-  assert.match(wrong.error.drime, /0 = personal, 7 = Firma, 8 = Archiwum/);
-  assert.equal((await run('files.list', { workspaceId: 8 })).status, 'done');
+  assert.match(wrong.error.drime, /Available: personal, Firma, Archiwum/);
+  assert.equal((await run('files.list', { workspaceId: 'archiwum' })).status, 'done');
   assert.equal((await run('folders.create', { name: 'x', parentId: null, workspaceId: 999 })).error.code, 'BAD_INPUT');
   assert.equal(writes().length, 0);
   await call('drime_prefs', { action: 'set', key: 'workspaceId', value: 7 });
   const listed = await run('files.list');
-  assert.deepEqual(listed.workspace, { id: 7, from: 'prefs' });
+  assert.deepEqual(listed.workspace, { id: 7, from: 'prefs', name: 'Firma' });
   assert.equal(listed.result.items[0].name, 'Umowy');
 });
 

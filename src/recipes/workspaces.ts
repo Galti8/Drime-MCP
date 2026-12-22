@@ -15,9 +15,35 @@ export async function listWorkspaces(client: DrimeClient, signal?: AbortSignal):
   return [{ id: 0, name: 'personal' }, ...workspaces.map(({ id, name }) => ({ id, name }))];
 }
 
+const FRESH_MS = 60_000;
+const names = new WeakMap<DrimeClient, { at: number; list: Workspace[] }>();
+
+/** What people call it. Remembered for a minute, because every answer needs it. */
+export async function workspaceName(client: DrimeClient, id: number, signal?: AbortSignal): Promise<string> {
+  const find = () => names.get(client)?.list.find((workspace) => workspace.id === id)?.name;
+  if (!find() || Date.now() - names.get(client)!.at > FRESH_MS) names.set(client, { at: Date.now(), list: await listWorkspaces(client, signal) });
+  return find() ?? 'unknown workspace';
+}
+
+/** The number Drime needs, from the name a person uses. */
+export async function findWorkspace(client: DrimeClient, wanted: string | number | undefined, signal?: AbortSignal): Promise<number | undefined> {
+  if (typeof wanted !== 'string') return wanted;
+  const all = await listWorkspaces(client, signal);
+  const matches = all.filter(({ name }) => fold(name) === fold(wanted.trim()));
+  if (matches.length > 1) throw new DrimeError('AMBIGUOUS', `${matches.length} workspaces are called "${wanted}"`, undefined, matches);
+  if (matches[0]) return matches[0].id;
+  if (/^\d+$/.test(wanted)) return Number(wanted);
+  throw new DrimeError('BAD_INPUT', `There is no workspace "${wanted}". Available: ${all.map(({ name }) => name).join(', ')}`);
+}
+
 export interface Chosen {
   id: number;
   from: 'params' | 'entry' | 'prefs' | 'default';
+}
+
+async function ofEntry(client: DrimeClient, entry: number, signal?: AbortSignal): Promise<Chosen> {
+  const { fileEntry } = (await client.request({ path: `/file-entries/${entry}/model`, signal })) as { fileEntry: { workspace_id?: number | null } };
+  return { id: fileEntry.workspace_id ?? 0, from: 'entry' };
 }
 
 /**
@@ -25,12 +51,11 @@ export interface Chosen {
  * Drime shows a folder of another workspace as empty instead of reporting an error (research/12).
  */
 export async function chooseWorkspace(client: DrimeClient, params: Params, signal?: AbortSignal): Promise<Chosen> {
+  // Moves and copies need the workspace of the destination: with any other Drime reports success and the entry vanishes from both (research/12).
+  if (typeof params.destinationId === 'number') return ofEntry(client, params.destinationId, signal);
   if (typeof params.workspaceId === 'number') return { id: params.workspaceId, from: 'params' };
   const entry = params.entryId ?? (params.entryIds as number[] | undefined)?.[0] ?? params.file_id ?? params.folderId ?? params.parentId;
-  if (typeof entry === 'number') {
-    const { fileEntry } = (await client.request({ path: `/file-entries/${entry}/model`, signal })) as { fileEntry: { workspace_id?: number | null } };
-    return { id: fileEntry.workspace_id ?? 0, from: 'entry' };
-  }
+  if (typeof entry === 'number') return ofEntry(client, entry, signal);
   const preferred = readPrefs().workspaceId;
   return preferred === undefined ? { id: 0, from: 'default' } : { id: preferred, from: 'prefs' };
 }
@@ -42,7 +67,7 @@ export async function requireWorkspace(client: DrimeClient, { id, from }: Chosen
   if (known.some((workspace) => workspace.id === id)) return;
   throw new DrimeError(
     'BAD_INPUT',
-    `Workspace ${id}${from === 'prefs' ? ' (from the preference workspaceId)' : ''} does not exist or this token cannot see it. Available: ${known.map((workspace) => `${workspace.id} = ${workspace.name}`).join(', ')}`,
+    `The ${from === 'prefs' ? 'preferred workspace (workspaceId)' : 'asked workspace'} does not exist or this token cannot see it. Available: ${known.map(({ name }) => name).join(', ')}`,
   );
 }
 
@@ -62,8 +87,9 @@ export async function askAboutOthers(client: DrimeClient, searched: number, quer
   if (others.length === 0) return undefined;
   const here = all.find((workspace) => workspace.id === searched)?.name ?? searched;
   return (
-    `No entry named like ${JSON.stringify(query)} is in workspace "${here}" (${searched}). Tell the user that and ask whether to look in the other workspaces: ` +
-    `${others.map((workspace) => `${JSON.stringify(workspace.name)} (${workspace.id})`).join(', ')}. ` +
-    'After a yes, run the same search with workspaceId set to each of them. Skip workspaces that the user already ruled out or that were already searched.'
+    `No entry named like ${JSON.stringify(query)} is in workspace "${here}". Tell the user that and ask whether to look in the other workspaces: ` +
+    `${others.map((workspace) => JSON.stringify(workspace.name)).join(', ')}. ` +
+    'After a yes, make the same call with each of these names as the workspace.'
+    + '  Skip workspaces that the user already ruled out or that were already searched.'
   );
 }
