@@ -49,12 +49,17 @@ const HOME_NO_WRITE = [
 ];
 const STARTUP = 'Microsoft/Windows/Start Menu/Programs/Startup';
 
+/** Settings of agents often hold keys. */
+const AGENT_SETTINGS = /[\\/]\.claude[\\/]settings[^\\/]*\.json$/i;
 const SECRET_NAME = /^\.env|\.(env|pem|key|kdbx|pfx|p12|ppk|jks)$|^id_(rsa|dsa|ecdsa|ed25519)/i;
 /** PowerShell profiles; matched by name because Documents can be moved anywhere. */
 const PROFILE_NAME = /profile\.ps1$/i;
 
 /** PowerShell modules load, and git hooks run, without being asked. */
 const RUNS_INSIDE = /[\\/]((windows)?powershell[\\/](modules|scripts)|\.git)[\\/]/i;
+/** Agents and editors obey or run these in any project, so a file from a shared drive must not become one. */
+const OBEYED_INSIDE = /[\\/]\.(claude|codex|cursor|gemini|github|husky|idea|opencode|vscode|windsurf|zed)([\\/]|$)/i;
+const OBEYED_NAME = /^(\.mcp\.json|(claude|agents|gemini)(\.local|\.override)?\.md|opencode\.jsonc?|\.(cursor|windsurf|cline)rules|\.npmrc|\.envrc)$/i;
 
 const WINDOWS = process.platform === 'win32';
 const CASE_BLIND = WINDOWS || process.platform === 'darwin';
@@ -132,8 +137,8 @@ export function checkLocalPath(input: string, mode: 'read' | 'write', access?: L
   const real = resolveReal(plain);
   const both = [plain, real];
 
-  const secretName = (file: string) => SECRET_NAME.test(path.basename(file)) || (mode === 'write' && (PROFILE_NAME.test(path.basename(file)) || RUNS_INSIDE.test(file)));
-  if (both.some(secretName)) throw deny('Files with this name usually hold secrets or run by themselves');
+  const secretName = (file: string) => SECRET_NAME.test(path.basename(file)) || AGENT_SETTINGS.test(file) || (mode === 'write' && (PROFILE_NAME.test(path.basename(file)) || RUNS_INSIDE.test(file) || OBEYED_INSIDE.test(file) || OBEYED_NAME.test(path.basename(file))));
+  if (both.some(secretName)) throw deny('Files with this name, or in this folder, usually hold secrets, run by themselves or give orders to agents');
   const denied = [...deniedPlaces(mode), ...(access?.denyExtra ?? [])].flatMap(variants);
   if (both.some((file) => denied.some((folder) => isInside(file, folder)))) {
     throw deny('This place is on the list of protected locations');

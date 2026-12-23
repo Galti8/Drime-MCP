@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { writeFileAtomic } from '../config/atomic.ts';
 import { dirs } from '../config/dirs.ts';
 import { DrimeError } from '../http/errors.ts';
@@ -113,23 +114,34 @@ export async function put(call: Call, note: Note, body: Note): Promise<{ now: No
   const forget = () => (former === undefined ? rmSync(file, { force: true }) : writeFileAtomic(file, former));
   // Until the new date is known, "wrote" tells whether the page is still as this change left it.
   writeFileAtomic(file, JSON.stringify({ ...backup, wrote: body }));
-  let unclear: DrimeError | undefined;
-  try {
-    await call.client.request({ method: 'PUT', path: `/v1/notes/${note.id}`, body, idempotent: true, signal: call.mcp.mcpReq.signal });
-  } catch (error) {
-    if (!(error instanceof DrimeError)) throw error;
-    if (error.code !== 'SERVER_ERROR') {
-      forget();
-      throw error;
+  // Not left to the client to repeat: between two attempts somebody may have changed the page, and the old one would overwrite that.
+  let now: Note | undefined;
+  let checks: Check[] = [];
+  for (let attempt = 1; ; attempt++) {
+    let unclear: DrimeError | undefined;
+    try {
+      await call.client.request({ method: 'PUT', path: `/v1/notes/${note.id}`, body, idempotent: false, signal: call.mcp.mcpReq.signal });
+    } catch (error) {
+      if (!(error instanceof DrimeError)) throw error;
+      if (error.code !== 'UNCERTAIN') {
+        forget();
+        throw error;
+      }
+      unclear = error;
     }
-    unclear = error;
-  }
-  const now = await reload(call, note.id);
-  if (!now) return undefined;
-  const checks = compare(now, body);
-  if (unclear && checks.some(({ ok }) => !ok)) {
+    now = await reload(call, note.id);
+    if (!now) return undefined;
+    checks = compare(now, body);
+    if (!unclear || checks.every(({ ok }) => ok)) break;
+    const untouched = now.updated_at === note.updated_at;
+    if (untouched && attempt < 3) {
+      await delay(1000 * attempt, undefined, { signal: call.mcp.mcpReq.signal });
+      continue;
+    }
     forget();
-    throw unclear;
+    throw untouched
+      ? new DrimeError('SERVER_ERROR', `Drime did not take the change (${unclear.message}). The page is as it was`)
+      : new DrimeError('UNCERTAIN', `Drime answered with an error (${unclear.message}), and somebody changed the page meanwhile. Read it, and make your change again only if it is missing`);
   }
   writeFileAtomic(file, JSON.stringify({ ...backup, after: now.updated_at }));
   return { now, checks };

@@ -46,10 +46,11 @@ test('links cannot lead into a protected place', (t) => {
 
 test('files that run by themselves can be read but not written', (t) => {
   const home = useTempHome(t);
-  for (const name of ['.bashrc', 'docs/Microsoft.PowerShell_profile.ps1', '.gitconfig', 'docs/PowerShell/Modules/A/A.psm1', 'docs/repo/.git/hooks/pre-commit']) {
+  for (const name of ['.bashrc', 'docs/Microsoft.PowerShell_profile.ps1', '.gitconfig', 'docs/PowerShell/Modules/A/A.psm1', 'docs/repo/.git/hooks/pre-commit', 'docs/repo/.claude/commands/x.md', 'docs/repo/.mcp.json', 'docs/repo/CLAUDE.md', 'docs/repo/AGENTS.md', 'docs/repo/.opencode/plugin/x.js', 'docs/repo/opencode.jsonc', 'docs/repo/.vscode/tasks.json', 'docs/repo/.github/workflows/x.yml']) {
     assert.ok(checkLocalPath(path.join(home, name), 'read'));
     assert.throws(() => checkLocalPath(path.join(home, name), 'write'), denied, name);
   }
+  for (const mode of ['read', 'write'] as const) assert.throws(() => checkLocalPath(path.join(home, 'docs/repo/.claude/settings.local.json'), mode), denied);
 });
 
 test('relative paths and NUL are refused', () => {

@@ -131,3 +131,21 @@ test('locked pages, lost changes and pages of the same name are reported', async
   await call('drime_page_write', { title: 'A', markdown: 'x' });
   assert.equal((await call('drime_page_read', { page: 'A' })).error.code, 'AMBIGUOUS');
 });
+
+test('a page write that Drime answers with an error is repeated only while nobody else changed the page', async (t) => {
+  const { call, notes, trouble } = await start(t);
+  await call('drime_page_write', { title: 'Kurs', markdown: 'jeden' });
+  const note: any = [...notes.values()][0];
+  const write = async (markdown: string) => call('drime_page_write', { page: 'Kurs', markdown, updatedAt: (await call('drime_page_read', { page: 'Kurs' })).result.updatedAt });
+  trouble.next = 'before';
+  assert.equal((await write('jeden\n\ndwa')).status, 'done');
+  trouble.next = 'after';
+  assert.equal((await write('jeden\n\ntrzy')).status, 'done');
+
+  trouble.personAfterError = () => Object.assign(note, { content_json: JSON.stringify([{ type: 'paragraph', content: [{ type: 'text', text: 'dopisek kolegi', styles: {} }] }]), updated_at: 'kolega' });
+  trouble.next = 'before';
+  const lost = await write('jeden\n\ncztery');
+  assert.deepEqual([lost.status, lost.isError], ['uncertain', true]);
+  assert.match(lost.error.drime, /somebody changed the page meanwhile/);
+  assert.match(note.content_json, /dopisek kolegi/);
+});
