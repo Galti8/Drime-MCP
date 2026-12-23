@@ -4,8 +4,8 @@ import { compactEntry, fitItems } from '../format/shape.ts';
 import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { download } from '../recipes/download.ts';
-import { expandPlace, listFolder, pathNames, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
-import { checkName, upload } from '../recipes/upload.ts';
+import { expandPlace, listFolder, pathNames, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Listings, type Ref } from '../recipes/path.ts';
+import { checkName, nameTurn, upload } from '../recipes/upload.ts';
 import { remind } from '../recipes/workflows.ts';
 import { findWorkspace, workspaceName } from '../recipes/workspaces.ts';
 import { describeLoss, sharingOf } from '../registry/ops.ts';
@@ -14,6 +14,7 @@ import type { Params } from '../registry/types.ts';
 import { respond, type Envelope } from '../result/envelope.ts';
 import { approve, execute, isAnswer, type Call, type Reply } from '../result/execute.ts';
 import { readJournal } from '../result/journal.ts';
+import { inTurn } from '../result/turns.ts';
 
 const ref = z.union([z.number().int().positive(), z.string().min(1)]).describe('An id, a path like "/Folder/file.txt", or "@place/file.txt" from the preferences');
 const refs = z.array(ref).min(1).max(100).describe('Ids or paths');
@@ -43,8 +44,9 @@ function notMain(found: Found): Item {
 /** Finds everything before anything is changed, so a typo in one name stops the whole call. */
 async function resolveItems({ client, mcp }: Call, items: Ref[], workspace?: number): Promise<Item[]> {
   const found = new Map<number, Item>();
+  const listings: Listings = new Map();
   for (const item of items) {
-    const next = notMain(await resolve(client, item, workspace, mcp.mcpReq.signal));
+    const next = notMain(await resolve(client, item, workspace, mcp.mcpReq.signal, listings));
     found.set(next.id, next);
   }
   return [...found.values()];
@@ -81,6 +83,12 @@ async function mkdir(call: Call, input: string, workspace?: number): Promise<Rep
   const names = splitPath(expandPlace(input, 'drime')).map(checkName);
   if (names.length === 0) throw new DrimeError('BAD_INPUT', 'Give the path of the new folder, for example "/Invoices/2027"');
   const space = await pathWorkspace(client, workspace, mcp.mcpReq.signal);
+  // Parallel calls would each create the folders above: look and create in one turn.
+  return inTurn(`mkdir ${space}`, () => makeFolders(call, names, space));
+}
+
+async function makeFolders(call: Call, names: string[], space: number): Promise<Reply> {
+  const { client, mcp } = call;
   const { found, missing } = await walk(client, names, space, mcp.mcpReq.signal, true);
   if (!found.isFolder) throw new DrimeError('CONFLICT', `"${found.entry!.name}" exists and is a file`);
   if (missing.length === 0) return { status: 'skipped', action: 'mkdir', result: { folder: compactEntry(found.entry!) }, warnings: ['This folder already exists.'] };
@@ -96,6 +104,24 @@ async function mkdir(call: Call, input: string, workspace?: number): Promise<Rep
   return remind(call, { ...(reply as Envelope), result: { ...((reply as Envelope).result as object), created } }, { action: 'folder', workspaceId: space, folder: found.id, items: created.map((name) => ({ name, type: 'folder' })) });
 }
 
+/** The only way to a new name in the same folder: looks for a taken one and renames in one turn. */
+async function rename(call: Call, { id, entry, workspaceId }: Item, params: Params, options: Parameters<typeof execute>[3] = {}): Promise<Reply> {
+  const name = params.name as string;
+  const parent: Found = { id: entry.parent_id ?? null, workspaceId, isFolder: true };
+  return nameTurn(parent, [name], async () => {
+    await requireFree(call, parent, [{ id, name }]);
+    return remind(call, await run(call, 'files.update', params, options), { action: 'rename', workspaceId, folder: parent.id, items: [{ ...entry, name }] });
+  });
+}
+
+/** files.update from drime_run: a new name is checked like the one of drime_move, the rest goes as it is. */
+export async function update(call: Call, input: Params): Promise<Reply> {
+  const { entryId, name } = input;
+  if (typeof entryId !== 'number' || typeof name !== 'string') return run(call, 'files.update', input);
+  const item = notMain(await resolve(call.client, entryId, undefined, call.mcp.mcpReq.signal));
+  return rename(call, item, { ...input, name: checkName(name) });
+}
+
 export async function move(call: Call, { items: input, destination, newName, workspace, toWorkspace = workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspace?: number; toWorkspace?: number }): Promise<Reply> {
   const { client, mcp } = call;
   if (destination === undefined && newName === undefined) throw new DrimeError('BAD_INPUT', 'Give destination, newName or both');
@@ -107,37 +133,36 @@ export async function move(call: Call, { items: input, destination, newName, wor
   await requireOneSource(call, items);
   const wanted = items.map(({ id, entry }) => ({ id, name: name ?? (entry.name as string) }));
 
-  if (!target) {
-    const parent: Found = { id: first.entry.parent_id ?? null, workspaceId: first.workspaceId, isFolder: true };
-    await requireFree(call, parent, wanted);
-    return remind(call, await run(call, 'files.update', { entryId: first.id, name }, namesIn(items)), { action: 'rename', workspaceId: first.workspaceId, folder: parent.id, items: [{ ...first.entry, name }] });
-  }
+  if (!target) return rename(call, first, { entryId: first.id, name }, namesIn(items));
   outsideItself(items, target);
-  const there = await requireFree(call, target, wanted);
-  const steps: Array<[string, Params]> = [['files.move', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }]];
-  if (name !== undefined) {
-    // The old name may be taken in the new folder: then the file travels under a temporary one.
-    if (there.some((item) => item.id !== first.id && fold(item.name) === fold(first.entry.name))) {
-      steps.unshift(['files.update', { entryId: first.id, name: `moving-${first.id}-${name}`.slice(0, 100) }]);
+  // A renamed item arrives under its old name first when that one is free.
+  return nameTurn(target, [...wanted.map((item) => item.name), ...(name === undefined ? [] : [first.entry.name as string])], async () => {
+    const there = await requireFree(call, target, wanted);
+    const steps: Array<[string, Params]> = [['files.move', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }]];
+    if (name !== undefined) {
+      // The old name may be taken in the new folder: then the file travels under a temporary one.
+      if (there.some((item) => item.id !== first.id && fold(item.name) === fold(first.entry.name))) {
+        steps.unshift(['files.update', { entryId: first.id, name: `moving-${first.id}-${name}`.slice(0, 100) }]);
+      }
+      steps.push(['files.update', { entryId: first.id, name }]);
     }
-    steps.push(['files.update', { entryId: first.id, name }]);
-  }
-  const renamedFirst = steps[0]![0] === 'files.update';
-  let reply: Reply | undefined;
-  for (const [index, [id, params]] of steps.entries()) {
-    try {
-      reply = await run(call, id, params, namesIn(items));
-    } catch (error) {
-      // Still in the old folder: give it its name back.
-      if (renamedFirst && index === 1) await run(call, 'files.update', { entryId: first.id, name: first.entry.name }).catch(() => {});
-      if (index > 0 && error instanceof DrimeError) error.next = `Step ${index + 1} of ${steps.length} (${id}) failed after the earlier ones worked. Look at "${first.entry.name}" with drime_info and its id before doing more.`;
-      throw error;
+    const renamedFirst = steps[0]![0] === 'files.update';
+    let reply: Reply | undefined;
+    for (const [index, [id, params]] of steps.entries()) {
+      try {
+        reply = await run(call, id, params, namesIn(items));
+      } catch (error) {
+        // Still in the old folder: give it its name back.
+        if (renamedFirst && index === 1) await run(call, 'files.update', { entryId: first.id, name: first.entry.name }).catch(() => {});
+        if (index > 0 && error instanceof DrimeError) error.next = `Step ${index + 1} of ${steps.length} (${id}) failed after the earlier ones worked. Look at "${first.entry.name}" with drime_info and its id before doing more.`;
+        throw error;
+      }
+      if (isAnswer(reply) && reply.status !== 'done') {
+        return index === 0 ? reply : { ...reply, status: 'partial', next: `Step ${index + 1} of ${steps.length} (${id}) is not confirmed. Look at "${first.entry.name}" with drime_info and its id.` };
+      }
     }
-    if (isAnswer(reply) && reply.status !== 'done') {
-      return index === 0 ? reply : { ...reply, status: 'partial', next: `Step ${index + 1} of ${steps.length} (${id}) is not confirmed. Look at "${first.entry.name}" with drime_info and its id.` };
-    }
-  }
-  return remind(call, reply!, { action: 'move', workspaceId: target.workspaceId, folder: target.id, items: items.map(({ entry }) => (name === undefined ? entry : { ...entry, name })) });
+    return remind(call, reply!, { action: 'move', workspaceId: target.workspaceId, folder: target.id, items: items.map(({ entry }) => (name === undefined ? entry : { ...entry, name })) });
+  });
 }
 
 export async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number, toWorkspace = workspace): Promise<Reply> {

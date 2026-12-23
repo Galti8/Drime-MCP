@@ -118,6 +118,16 @@ async function openSource({ localPath, text, base64, name }: UploadInput): Promi
   return { source: fromMemory(new Uint8Array(Buffer.from(text ?? base64!, text === undefined ? 'base64' : 'utf8'))), name: checkName(name) };
 }
 
+/**
+ * One turn per name in a folder, shared by uploads, moves and renames, so that "is the name free" stays true until the write.
+ * Several names are taken in sorted order: two callers can never wait for each other.
+ * shortcut: the new name that onConflict "rename" picks is not held, take it too if such collisions show up.
+ */
+export function nameTurn<T>(folder: Pick<Found, 'id' | 'workspaceId'>, names: string[], work: () => Promise<T>): Promise<T> {
+  const keys = [...new Set(names.map(fold))].sort();
+  return keys.reduceRight((inner, name) => () => inTurn(`upload ${folder.workspaceId} ${folder.id} ${name}`, inner), work)();
+}
+
 /** "report.pdf" → "report (1).pdf", the first one that is free */
 export function freeName(name: string, taken: Set<string>): string {
   const { name: stem, ext } = path.parse(name);
@@ -244,7 +254,7 @@ export async function upload(call: Call, input: UploadInput): Promise<Reply> {
     const folder = await resolveFolder(client, destination, input.workspace, signal);
     const where = { destination: `${folder.entry?.name ?? 'main folder'}${from}`, workspace: await workspaceName(client, folder.workspaceId, signal) };
 
-    return await inTurn(`upload ${folder.workspaceId} ${folder.id} ${fold(name)}`, async () => {
+    return await nameTurn<Reply>(folder, [name], async () => {
       const { taken, names } = await nameTaken(client, folder, name, signal);
       const onConflict = input.onConflict ?? prefs.onConflict ?? 'fail';
       const warnings: string[] = [];
