@@ -12,6 +12,7 @@ const language = z.string().regex(/^[a-z]{2}$/).describe('Two letters, like pl o
 const offset = z.number().int().nonnegative().optional().describe('Where to go on, from "next"');
 const cell = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]);
 const row = z.record(z.string(), cell);
+const column = z.object({ name: z.string().min(1).max(100), type: z.enum(COLUMN_TYPES), options: z.array(z.string().min(1)).min(1).max(50).optional().describe('For select and multi_select') });
 const READ = { readOnlyHint: true, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
@@ -23,7 +24,7 @@ export function registerFilms(server: McpServer, client: DrimeClient): void {
     {
       title: 'Films of a Drime folder with their subtitles',
       description:
-        'All films in a folder and its subfolders: length, whether it is vertical, when the film was made and uploaded, linked subtitles, and the .srt/.vtt files that belong to it (matched by name, wherever they are below the folder) with their mistakes. ' +
+        'All films in a folder and its subfolders: length, whether it is vertical, when the film was made and uploaded, linked subtitles, and the .srt/.vtt files that belong to it (matched by name, wherever they are below the folder) with their mistakes. "notMeasured" names what Drime does not know yet about a new film. ' +
         'With text it also gives what is said in each film, when the user wants to know what the films are about.',
       inputSchema: z.object({ folder: ref.describe('Path like "/Courses/Welding" or id'), text: language.optional().describe('Language of the wanted text, like pl'), offset, workspace }),
       annotations: READ,
@@ -66,16 +67,20 @@ export function registerFilms(server: McpServer, client: DrimeClient): void {
     {
       title: 'Change or create a Drime table',
       description:
-        'Changes cells of a table (ticks checkboxes, sets options, dates, numbers), adds rows, or creates a table on a page. Read the table first and use its names of columns, options and rows. ' +
+        'Changes cells of a table (ticks checkboxes, sets options, dates, numbers), adds rows, adds or renames columns, or creates a table on a page. Read the table first and use its names of columns, options and rows. ' +
         'Only the given cells change; "before" in the answer has the old values, to go back. Tick only what you checked or what the user told you.',
       inputSchema: z.object({
         table: z.string().min(1).optional().describe('Title or id of an existing table'),
         update: z.array(z.object({ row: z.string().min(1).describe('Name or id of the row'), set: row.describe('Column name to new value: {"YouTube": true}. null empties a cell') })).min(1).max(200).optional(),
         add: z.array(row).min(1).max(200).optional().describe('New rows, column name to value. Dates like 2027-01-31'),
+        columns: z.object({
+          add: z.array(column).min(1).max(30).optional(),
+          rename: z.array(z.object({ from: z.string().min(1), to: z.string().min(1).max(100) })).min(1).max(30).optional(),
+        }).optional().describe('Changes the columns of an existing table before the rows; update and add use the new names. To delete a column: drime_run tables.deleteColumn'),
         create: z.object({
           title: z.string().min(1).max(255),
           page: z.string().min(1).describe('Page that gets the table at its end'),
-          columns: z.array(z.object({ name: z.string().min(1).max(100), type: z.enum(COLUMN_TYPES), options: z.array(z.string().min(1)).min(1).max(50).optional().describe('For select and multi_select') })).min(1).max(30).describe('The first one names the rows and has to be text'),
+          columns: z.array(column).min(1).max(30).describe('The first one names the rows and has to be text'),
         }).optional(),
         workspace,
       }),

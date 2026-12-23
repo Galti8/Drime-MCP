@@ -267,6 +267,21 @@ export const EXTRA: Operation[] = [
     verify: async (ctx) => [{ check: 'the row is gone', ok: !(await rows(ctx)).some((item) => item.id === ctx.params.rowId) }],
   },
   {
+    id: 'tables.deleteColumn', title: 'Delete a column of a table', keywords: 'delete remove column field table database usuń skasuj kolumnę pole z tabeli bazy',
+    description: 'Deletes one column with everything in it for good.',
+    method: 'DELETE', path: '/v1/note-databases/{tableId}/fields/{columnId}', inPath: { tableId, columnId: z.uuid().describe('Column id from drime_table_read') }, scope, risk: 'destructive', idempotent: true,
+    example: { tableId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d', columnId: '1c0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },
+    preview: async (ctx) => {
+      const now = await table(ctx);
+      const field = now?.fields.find((item: Entry) => item.id === ctx.params.columnId);
+      if (!now || !field) throw new DrimeError('NOT_FOUND', 'This table has no such column');
+      if (field.is_primary) throw new DrimeError('BAD_INPUT', 'This column names the rows and has to stay');
+      const filled = (await rows(ctx)).filter(({ values }) => ![undefined, null, '', false, 0, '0', 'false'].includes(values?.[field.id]) && !(Array.isArray(values?.[field.id]) && values[field.id].length === 0)).length;
+      return [`the column "${field.name}" of the table "${now.database.title}", filled or ticked in ${filled} rows`];
+    },
+    verify: async (ctx) => [{ check: 'the column is gone', ok: !(await table(ctx))?.fields.some((item: Entry) => item.id === ctx.params.columnId && !item.deleted_at) }],
+  },
+  {
     id: 'tables.delete', title: 'Delete a table', keywords: 'delete remove table database usuń skasuj całą tabelę bazę danych',
     description: 'Deletes a table with all its rows. Its empty place stays on the page until it is taken out there.',
     method: 'DELETE', path: '/v1/note-databases/{tableId}', inPath: { tableId }, scope, risk: 'destructive', idempotent: true, example: { tableId: '7b0c1d1e-3f57-4c5a-9d55-0a4b6f1f2c3d' },

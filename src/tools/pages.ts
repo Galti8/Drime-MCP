@@ -28,7 +28,7 @@ export function registerPages(server: McpServer, client: DrimeClient): void {
       title: 'Create or change a Drime page',
       description:
         'Without "page" creates a page. With it, changes one: edits for small changes, markdown for a new layout of the whole page. Only what you give is changed, and undo: true takes back the last change made here. ' +
-        `When the user wants a page to look better, keep all of its words and use the layout: boxes for tips and warnings, columns, tables, fold-outs, an icon and a cover, with few colours.\nmarkdown is ${FORMAT}`,
+        `When the user wants a page to look better, keep all of its words and use the layout: boxes for tips and warnings, columns, tables, fold-outs, an icon and a cover, with few colours. Good for lists and reports: one emoji at the start of each main heading, --- between the parts, totals in columns with one box each (INFO all, SUCCESS done, WARNING still to do) and not in a table as well, remarks in a TIP box.\nmarkdown is ${FORMAT}`,
       inputSchema: z.object({
         page: page.optional(),
         title: z.string().min(1).max(255).optional(),

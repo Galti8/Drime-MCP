@@ -38,7 +38,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -219,6 +219,7 @@ export async function fakeDrime(t: TestContext) {
         }
         if (verb === 'GET') return { json: { rows: table.rows } };
         if (part === 'rows' && trouble.rowsUntil === table.rows.length) return { status: 403 };
+        if (part === 'fields' && trouble.fieldsUntil === table.fields.length) return { status: 403 };
         const made = part === 'rows' ? { id: randomUUID(), values: json.values } : { id: randomUUID(), config: [], ...json, position: table.fields.length, is_primary: false };
         table[part!].push(made);
         return { json: { [part!.slice(0, -1)]: made } };

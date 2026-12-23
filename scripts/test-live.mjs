@@ -207,8 +207,11 @@ try {
     const width = (name) => views[0].config.column_widths?.[fields.find((field) => field.name === name).id];
     need(width('Film') >= 280 && width('YouTube') < 130, `widths: ${JSON.stringify(views[0].config)}`);
     await done('drime_table_write', { table: title, workspace: 'personal', update: [{ row: 'zagiel', set: { YouTube: true, Stan: 'Gotowe', Czas: null } }] });
-    const { rows } = (await done('drime_table_read', { table: page })).result;
-    need(JSON.stringify(rows.map(({ id, ...row }) => row)[0]) === JSON.stringify({ Film: 'Żagiel', YouTube: true, Data: '2026-11-06', Czas: null, Stan: 'Gotowe', Tagi: ['a', 'b'] }), JSON.stringify(rows));
+    await done('drime_table_write', { table, columns: { rename: [{ from: 'YouTube', to: 'YT' }], add: [{ name: 'Insta', type: 'checkbox' }] }, update: [{ row: 'Ster', set: { Insta: true } }] });
+    const { rows, columns: made } = (await done('drime_table_read', { table: page })).result;
+    need(rows[0].YT === true && rows[1].Insta === true, `columns: ${JSON.stringify(rows)}`);
+    await done('drime_run', { id: 'tables.deleteColumn', params: { tableId: table, columnId: made.find(({ name }) => name === 'Insta').id }, confirm: true });
+    need(JSON.stringify(rows.map(({ id, ...row }) => row)[0]) === JSON.stringify({ Film: 'Żagiel', YT: true, Data: '2026-11-06', Czas: null, Stan: 'Gotowe', Tagi: ['a', 'b'], Insta: false }), JSON.stringify(rows));
     need((await done('drime_page_read', { page })).result.tables[0].id === table, 'the page does not name its table');
     await done('drime_run', { id: 'tables.deleteRow', params: { tableId: table, rowId: rows[1].id }, confirm: true });
     await done('drime_run', { id: 'tables.delete', params: { tableId: table }, confirm: true });

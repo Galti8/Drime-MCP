@@ -156,3 +156,9 @@
 ### Podwójna kontrola przed publikacją (2026-12-23)
 - Druga runda audytu (Sonnet, DeepSeek, MiniMax): research/16. Testy lokalne 155/155, na żywo wszystkie zielone, zadania agenta (Haiku) 29/29 (19 i 20 po poprawce błędu w samym skrypcie testów).
 - Pliki i cała historia sprawdzone pod kątem tokenu, haseł, adresów i nazw prywatnych: nic nie znaleziono.
+
+### Uwagi po pierwszym prawdziwym użyciu (2026-12-23)
+- 12 filmów, 12 napisów i strona zapisane bez błędów. Potwierdzone i poprawione: filmy, których Drime jeszcze nie zmierzył, mają `notMeasured` (pion rozpoznawany wtedy po folderze i nazwie), a `drime_subtitles` podaje `lengthNotChecked`; liczby z aplikacji (zapisane jako tekst) czytane jako liczby; wzory: zgoda dana z góry, istniejąca tabela publikacji, wygląd strony (także w opisie `drime_page_write`).
+- Znalezione przy sprawdzaniu: przy antywirusie podmieniającym certyfikaty serwer nie łączył się, gdy klient nie przekazał `NODE_USE_SYSTEM_CA`. Teraz sam dołącza certyfikaty systemu.
+- Testy lokalne 157/157, na żywo 33/33, zadania agenta 14, 18, 19, 20, 24, 27, 28 zaliczone.
+- Druga porcja uwag: `drime_table_write` dodaje i przemianowuje kolumny (`columns`), `tables.deleteColumn` usuwa kolumnę po zgodzie, tabele zdjęte ze strony nie są brane za widoczne. Wzory: ciągła numeracja, osobna kolumna na każdą platformę, liczby w ramkach bez tabeli. Testy lokalne 159/159, na żywo 33/33, zadania agenta 21, 24, 25, 28 zaliczone.

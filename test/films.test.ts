@@ -61,7 +61,75 @@ test('the films of a folder are shown with dates, length, subtitles and what is 
   assert.match(second.files[0].problems.join(), /looks like "en"/);
   assert.deepEqual([vertical.film, vertical.files], ['Pionowe/TikTok_(Wstęp_1) Czym jest żagiel.mp4', []]);
   assert.deepEqual([first.vertical, vertical.vertical], [undefined, true]);
+  assert.deepEqual([first.notMeasured, second.notMeasured, vertical.notMeasured], [['vertical'], ['duration', 'vertical'], undefined]);
   assert.equal(writes().length, 0);
+});
+
+test('films Drime has not measured yet are named as such, and vertical ones are told by folder and name', async (t) => {
+  const { call, add } = await start(t);
+  add('Kurs', null, 0, 'folder', 30);
+  add('Pionowe', 30, 0, 'folder', 31);
+  for (const [index, [film, folder]] of ([['1 Spawanie w pozycji pionowej.mp4', 30], ['TikTok_1 Pozycja.mp4', 30], ['2 Łuk.mp4', 31]] as const).entries()) add(film, folder, 0, 'video', 40 + index);
+  Object.assign(add('Shorts, ale poziomy.mp4', 30, 0, 'video', 43), { video_metadata: { duration: 5, width: 1920, height: 1080 } });
+  add('PL TikTok_1 Pozycja.srt', 30, 0, 'text', 50, PL);
+  const { result, warnings, next } = await call('drime_films', { folder: '/Kurs' });
+  assert.deepEqual(Object.fromEntries(result.films.map(({ id, vertical, notMeasured }: any) => [id, [vertical, notMeasured?.length]])), { 40: [undefined, 2], 41: [true, 2], 42: [true, 2], 43: [undefined, undefined] });
+  assert.match(warnings.join(), /not measured 3 of these films/);
+  assert.match(next, /which lengths are missing/);
+  const linked = await call('drime_subtitles', { folder: '/Kurs', defaultLanguage: 'pl' });
+  assert.deepEqual([linked.status, linked.result.lengthNotChecked.length], ['done', 1]);
+  assert.match(linked.warnings.join(), /nothing checked whether these are longer/);
+});
+
+test('numbers that the Drime app keeps as text are read as numbers', async (t) => {
+  const { call, tables } = await start(t);
+  await call('drime_page_write', { title: 'Kurs', markdown: 'x' });
+  await call('drime_table_write', { create: { title: 'T', page: 'Kurs', columns: [{ name: 'Film', type: 'text' }, { name: 'Ile', type: 'number' }] }, add: [{ Film: '7', Ile: 1 }, { Film: 'B', Ile: 24 }] });
+  const [table]: any[] = [...tables.values()];
+  const field = table.fields.find(({ name }: any) => name === 'Ile').id;
+  table.rows[0].values[field] = '58';
+  assert.deepEqual((await call('drime_table_read', { table: 'T' })).result.rows.map(({ Film, Ile }: any) => [Film, Ile]), [['7', 58], ['B', 24]]);
+});
+
+test('columns are added and renamed without losing ticks, and deleted only after a yes', async (t) => {
+  const { call, run, tables, writes, trouble } = await start(t);
+  await call('drime_page_write', { title: 'Kurs', markdown: 'x' });
+  await call('drime_table_write', { create: { title: 'T', page: 'Kurs', columns: [{ name: 'Film', type: 'text' }, { name: 'YT', type: 'checkbox' }, { name: 'Gdzie', type: 'multi_select', options: ['Insta', 'TikTok'] }] }, add: [{ Film: 'A', YT: true, Gdzie: ['Insta'] }, { Film: 'B' }] });
+  const quiet = writes().length;
+  for (const [input, message] of [
+    [{ columns: { add: [{ name: 'yt', type: 'checkbox' }] } }, /two columns "yt"/], [{ columns: { rename: [{ from: 'Brak', to: 'X' }] } }, /no column "Brak"/],
+    [{ columns: { add: [{ name: 'Insta', type: 'checkbox' }] }, update: [{ row: 'A', set: { Insta: 'tak' } }] }, /true or false/], [{ columns: { add: [{ name: 'Insta', type: 'checkbox' }] }, update: [{ row: 'C', set: { Insta: true } }] }, /no row "C"/],
+  ] as const) assert.match((await call('drime_table_write', { table: 'T', ...input })).error.drime, message);
+  assert.equal(writes().length, quiet);
+
+  const changed = await call('drime_table_write', { table: 'T', columns: { rename: [{ from: 'YT', to: 'YouTube' }], add: [{ name: 'Insta', type: 'checkbox' }, { name: 'TikTok', type: 'checkbox' }] }, update: [{ row: 'A', set: { Insta: true } }] });
+  assert.deepEqual([changed.status, changed.result.columns], ['done', ['Insta', 'TikTok', 'YouTube']], JSON.stringify(changed));
+  const read = (await call('drime_table_read', { table: 'T' })).result;
+  assert.deepEqual(read.rows.map(({ id, ...row }: any) => row), [{ Film: 'A', YouTube: true, Gdzie: ['Insta'], Insta: true, TikTok: false }, { Film: 'B', YouTube: false, Gdzie: null, Insta: false, TikTok: false }]);
+
+  const column = (name: string) => ({ tableId: read.id, columnId: read.columns.find((one: any) => one.name === name).id });
+  assert.deepEqual((await run('tables.deleteColumn', column('Gdzie'))).result.wouldAffect, ['the column "Gdzie" of the table "T", filled or ticked in 1 rows']);
+  assert.equal((await run('tables.deleteColumn', column('Gdzie'), true)).status, 'done');
+  assert.equal((await run('tables.deleteColumn', column('Film'))).error.code, 'BAD_INPUT');
+  const [table]: any[] = [...tables.values()];
+  assert.deepEqual(table.fields.map(({ name }: any) => name), ['Film', 'YouTube', 'Insta', 'TikTok']);
+
+  trouble.fieldsUntil = 5;
+  const part = await call('drime_table_write', { table: 'T', columns: { add: [{ name: 'C1', type: 'text' }, { name: 'C2', type: 'text' }] }, update: [{ row: 'B', set: { C1: 'x' } }] });
+  assert.deepEqual([part.status, part.isError, part.result.columns], ['partial', true, ['C1']]);
+  assert.match(part.warnings[0], /after 1 of 2 columns/);
+});
+
+test('a table that was taken off its page is not taken for the one people see', async (t) => {
+  const { call, notes } = await start(t);
+  await call('drime_page_write', { title: 'Kurs', markdown: 'x' });
+  const create = { title: 'Publikacja', page: 'Kurs', columns: [{ name: 'Film', type: 'text' }] };
+  await call('drime_table_write', { create, add: [{ Film: 'stara' }] });
+  const [note]: any[] = [...notes.values()];
+  note.content_json = '[]';
+  assert.match((await call('drime_table_read', { table: 'Publikacja' })).error.drime, /on no page any more/);
+  await call('drime_table_write', { create, add: [{ Film: 'nowa' }] });
+  assert.deepEqual((await call('drime_table_read', { table: 'Publikacja' })).result.rows.map(({ Film }: any) => Film), ['nowa']);
 });
 
 test('clear subtitles are linked once, doubtful ones wait for the user', async (t) => {

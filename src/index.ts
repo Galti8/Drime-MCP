@@ -1,8 +1,17 @@
 #!/usr/bin/env node
+import tls from 'node:tls';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { run } from './cli.ts';
 import { createServer } from './server.ts';
 import { VERSION } from './version.ts';
+
+// Virus scanners and company networks sign connections with a certificate only the system knows; browsers trust it too.
+// Not every client passes NODE_USE_SYSTEM_CA on. shortcut: Node before 22.19 lacks this, there NODE_EXTRA_CA_CERTS helps.
+try {
+  tls.setDefaultCACertificates?.([...tls.getCACertificates('default'), ...tls.getCACertificates('system')]);
+} catch (error) {
+  console.error(`drime-mcp: the certificates of the system could not be read: ${(error as Error).message}`);
+}
 
 const args = process.argv.slice(2);
 if (args.length > 0) {
