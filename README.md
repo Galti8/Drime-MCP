@@ -79,7 +79,7 @@ What protects you:
 
 - Token files, SSH keys, browser profiles and similar places can never be uploaded, whatever the agent is told.
 - Text from files is marked as data, so that instructions hidden in a file are not taken for yours. This lowers the risk; it does not remove it.
-- **Writing only where you allow it.** Say *"let the agents write only in the workspace Company"* (`writeWorkspaces`): changes anywhere else are refused before anything is sent, reading still works. Only you can widen it.
+- **Writing only where you allow it.** Say *"let the agents write only in the workspace Company"* (`writeWorkspaces`): changes anywhere else are refused before anything is sent, reading still works. Only you can widen it. Files that other people shared with you count as your personal space.
 - Downloads cannot create files that agents or editors obey, such as `CLAUDE.md`, `.mcp.json` or anything in `.claude`, `.vscode`, `.github`.
 - Passwords and tokens are removed from answers and from the history.
 
@@ -107,7 +107,7 @@ To keep Claude Code away from this server's own files, add to `~/.claude/setting
 
 ## Commands
 
-`node dist/index.js` with `status`, `prefs`, `history`, `doctor` (checks this computer and the connection to Drime, changes nothing), `logout` (removes the token). Problems usually start to clear up with `doctor`.
+`node dist/index.js` with `status`, `prefs`, `history`, `doctor` (checks this computer and the connection to Drime, changes nothing there), `logout` (removes the token). Problems usually start to clear up with `doctor`.
 
 ## Development
 

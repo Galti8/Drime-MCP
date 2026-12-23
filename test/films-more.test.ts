@@ -67,3 +67,24 @@ test('a film without subtitles gives the transcript that Drime made, with the co
   await call('drime_films', { folder: 30 });
   assert.equal(asked().length, 2);
 });
+
+test('a transcript that Drime fails to give is not shown as silence', async (t) => {
+  const { call, add, trouble } = await start(t);
+  add('Kurs', null, 0, 'folder', 30);
+  add('Film.mp4', 30, 0, 'video', 40);
+  // Subtitles can be read here, only the transcript cannot.
+  Object.assign(trouble, { filmUnread: 40, readBackFails: true });
+  const { result, warnings } = await call('drime_films', { folder: 30, text: 'pl' });
+  assert.deepEqual([result.films[0].text, result.films[0].textUnknown], [undefined, true]);
+  assert.match(warnings.join(), /Do not say that nothing is said/);
+});
+
+test('one film that cannot be read does not hide what was linked to the others', async (t) => {
+  const { call, add, tracks, trouble } = await start(t);
+  add('Kurs', null, 0, 'folder', 30);
+  for (let id = 40; id < 48; id++) add(`Film ${id}.mp4`, 30, 0, 'video', id), add(`Film ${id}.pl.srt`, 30, 0, 'text', id + 20, srt('Dzień dobry, źródło światła', 'Żółta łódź płynie'));
+  trouble.filmUnread = 41;
+  const { status, result } = await call('drime_subtitles', { folder: 30 });
+  assert.deepEqual([status, result.linked.length, tracks.size], ['partial', 7, 7]);
+  assert.match(result.failed.join(), /^Film 41\.pl\.srt → Film 41\.mp4: not tried/);
+});

@@ -22,7 +22,7 @@ const USAGE = `drime-mcp ${VERSION}
   drime-mcp prefs unset <key>
   drime-mcp history [--clear]            changes made in Drime in the last 30 days
   drime-mcp config <client>              claude-code, claude-desktop or opencode
-  drime-mcp doctor                       check this computer and the connection to Drime, changes nothing
+  drime-mcp doctor                       check this computer and the connection to Drime, changes nothing in Drime
   drime-mcp logout                       remove the token from this computer
 
 The token is never accepted as an argument.`;

@@ -106,7 +106,8 @@ export async function photograph(html: string, { from = 0, count = 3, signal }: 
     clearTimeout(timer);
     signal?.removeEventListener('abort', stop);
     // Asked first, so that its helper processes close too.
-    await Promise.race([send('Browser.close').then(() => closed), new Promise((resolve) => setTimeout(resolve, 3000).unref())]).catch(() => undefined);
+    input.write(`${JSON.stringify({ id: ++last, method: 'Browser.close' })}\0`); // Not with send, which refuses after a time-out.
+    await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 3000).unref())]);
     if (child.exitCode === null) child.kill();
     // The profile is a throw-away folder of its own; a file still held by the browser is no reason to fail.
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);

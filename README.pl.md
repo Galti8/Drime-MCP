@@ -79,7 +79,7 @@ Co Cię chroni:
 
 - Plików z tokenami, kluczy SSH, profili przeglądarek i podobnych miejsc nie da się wysłać, cokolwiek usłyszy agent.
 - Tekst z plików jest oznaczany jako dane, żeby agent nie wziął ukrytych w nim poleceń za Twoje. To zmniejsza ryzyko, ale go nie usuwa.
-- **Zapis tylko tam, gdzie pozwolisz.** Powiedz *„niech agenci zapisują tylko w workspace Firma”* (`writeWorkspaces`): zmiany gdzie indziej są odrzucane, zanim cokolwiek zostanie wysłane, a odczyt działa dalej. Poszerzyć to możesz tylko Ty.
+- **Zapis tylko tam, gdzie pozwolisz.** Powiedz *„niech agenci zapisują tylko w workspace Firma”* (`writeWorkspaces`): zmiany gdzie indziej są odrzucane, zanim cokolwiek zostanie wysłane, a odczyt działa dalej. Poszerzyć to możesz tylko Ty. Pliki udostępnione Ci przez inne osoby liczą się jako Twoja przestrzeń osobista.
 - Pobieranie nie utworzy plików, których słuchają agenci i edytory, np. `CLAUDE.md`, `.mcp.json` ani niczego w `.claude`, `.vscode`, `.github`.
 - Hasła i tokeny są usuwane z odpowiedzi i z historii.
 
@@ -107,7 +107,7 @@ Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/set
 
 ## Polecenia
 
-`node dist/index.js` oraz `status`, `prefs`, `history`, `doctor` (sprawdza komputer i połączenie z Drime, niczego nie zmienia), `logout` (usuwa token). Przy problemach zacznij od `doctor`.
+`node dist/index.js` oraz `status`, `prefs`, `history`, `doctor` (sprawdza komputer i połączenie z Drime, niczego tam nie zmienia), `logout` (usuwa token). Przy problemach zacznij od `doctor`.
 
 ## Rozwój
 

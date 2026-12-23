@@ -38,7 +38,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean; badWorkspaces?: boolean; readBackFails?: boolean } = {};
+  const trouble: { filmUnread?: number; next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean; badWorkspaces?: boolean; readBackFails?: boolean } = {};
   const transcripts = new Map<number, object>();
   const stars = new Set<number>();
   const parts = new Map<number, string>();
@@ -294,6 +294,7 @@ export async function fakeDrime(t: TestContext) {
       const entry = entries.get(id);
       if (!entry) return missing;
       const transcript = route.match(/^\/file-entries\/(\d+)\/transcript$/);
+      if (transcript && trouble.filmUnread === Number(transcript[1])) return { status: 403 };
       if (transcript) return { json: { transcript: transcripts.get(Number(transcript[1])) ?? null, status: 'success' } };
       const subtitles = route.match(/\/subtitles\/?(\d*)$/);
       if (subtitles) {
@@ -303,6 +304,7 @@ export async function fakeDrime(t: TestContext) {
         if (verb === 'PATCH') return Object.assign(one, json), { json: { track: one } };
         if (verb === 'DELETE') return tracks.set(id, list.filter((track) => track !== one)), ok;
         // The read-back after a POST fails once there is something to read; the first read (study) is empty and works.
+        if (verb === 'GET' && trouble.filmUnread === id && !trouble.readBackFails) return { status: 403 };
         if (verb === 'GET') return trouble.readBackFails && list.length ? { status: 403, json: { message: 'subtitles not readable now' } } : { json: { tracks: list } };
         const text = json.content ?? entries.get(json.entry_id)!.content;
         if (!text.includes('-->')) return { status: 422, json: { message: 'That file could not be read as subtitles.' } };

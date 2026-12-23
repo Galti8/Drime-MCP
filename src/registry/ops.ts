@@ -334,7 +334,7 @@ export const OPERATIONS: Operation[] = [
     id: 'files.verifyIntegrity', title: 'Compare a stored file with a SHA-256', keywords: 'checksum hash sha256 integrity suma kontrolna sprawdź plik zgodność',
     description: 'Drime reads the stored file, computes its SHA-256 and compares it. It also saves the computed value as file_hash.',
     method: 'POST', path: '/file-entries/{entryId}/verify-integrity', inPath: { entryId }, inBody: { sha256: z.string().regex(/^[0-9a-f]{64}$/i, '64 hex digits') },
-    scope: 'files.write', risk: 'read', example: { entryId: 123, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+    scope: 'files.write', risk: 'write', idempotent: true, verify: { none: '"verified" in the answer of Drime says whether the file has this SHA-256.' }, example: { entryId: 123, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
   },
   {
     id: 'files.findByHash', title: 'Check if this content is already in Drime', keywords: 'duplicate hash exists dedup duplikat czy istnieje suma',

@@ -82,3 +82,20 @@ Ci sami recenzenci (Sonnet 5.6, DeepSeek V4 Pro, MiniMax M4), kod z commita `297
 Odrzucone: nazwy różniące się tylko wielkością liter lub akcentem to jedna czynność (celowo, zastąpienie pokazuje poprzednią treść); `## ` w pliku zawsze zaczyna etap (opisane w `guide/workflows.md`).
 
 Zostaje: „zapisz dopiero po zgodzie” w etapie workflow to polecenie dla agenta, a nie blokada w serwerze. Blokadą jest pytanie klienta przy `drime_page_write` i `drime_table_write`. Strony mają `undo`, tabele tylko poprzednie wartości w odpowiedzi.
+
+## Trzecia runda: audyt Opus 5.6 i końcowy audyt (Sonnet 5.6, MiniMax), 2026-12-23
+
+Zakres końcowego audytu: zmiany od `8e6c04a`.
+
+| Znalezisko | Rozstrzygnięcie |
+|---|---|
+| Zapis tabeli wykonany, ale z odpowiedzią 5xx, był zgłaszany jako nieudany, a `undo` cofało starszą zmianę (Sonnet, potwierdzone) | Po niejasnym błędzie serwer odczytuje tabelę i ustala, co się stało; test |
+| Błąd przy jednym filmie kończył `drime_subtitles`, a reszta podłączała się dalej za plecami odpowiedzi (MiniMax) | Film trafia do `failed`, inne idą dalej; po błędzie nic nowego nie rusza; test |
+| Nieodczytana transkrypcja wyglądała jak film bez słów (MiniMax) | `textUnknown` i ostrzeżenie; test |
+| `files.verifyIntegrity` zapisuje sumę w pliku, a omijało `writeWorkspaces` (MiniMax) | Teraz jest zapisem; test limitu obejmuje je sam |
+| Powód błędu jednego pliku napisów był dopisywany do wszystkich (MiniMax) | Każdy plik ma swój |
+| Po przekroczeniu czasu przeglądarka była zabijana zamiast zamykana (MiniMax) | Zamykana zawsze |
+| Zabezpieczenie `undo` strony „odwrócone” (MiniMax, wysokie) | Nietrafione: źle odczytany warunek, test w `audit.test.ts` |
+| Usunięcie komentarza spoza limitu przez cudzy numer (Sonnet) | Nietrafione: podgląd szuka komentarza na liście tego pliku |
+| Pliki udostępnione przez innych liczą się jako przestrzeń osobista | Znane, opisane w README |
+| Mały plik: chwila między sprawdzeniem nazwy a wysłaniem | Znane, Drime nie ma blokady, opisane w README |
