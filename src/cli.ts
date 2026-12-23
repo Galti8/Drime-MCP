@@ -1,8 +1,12 @@
 import { accessSync, constants, mkdirSync, realpathSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
 import { dirs } from './config/dirs.ts';
 import { prefsFile, PREF_KEYS, readPrefs, setPref, unsetPref } from './config/prefs.ts';
 import { defaultStore, deleteToken, keyringProblem, loadSecret, SOURCE_WARNINGS } from './config/secrets.ts';
+import { createClient, type DrimeClient } from './http/client.ts';
+import { DrimeError } from './http/errors.ts';
+import { readPage } from './http/paginate.ts';
 import { clearJournal, readJournal } from './result/journal.ts';
 import { accountName, setup } from './setup.ts';
 import { VERSION } from './version.ts';
@@ -18,7 +22,7 @@ const USAGE = `drime-mcp ${VERSION}
   drime-mcp prefs unset <key>
   drime-mcp history [--clear]            changes made in Drime in the last 30 days
   drime-mcp config <client>              claude-code, claude-desktop or opencode
-  drime-mcp doctor                       check this computer
+  drime-mcp doctor                       check this computer and the connection to Drime, changes nothing
   drime-mcp logout                       remove the token from this computer
 
 The token is never accepted as an argument.`;
@@ -78,7 +82,47 @@ async function status(): Promise<number> {
   return ok ? 0 : 1;
 }
 
-function doctor(): number {
+const CERT_HINT = 'a virus scanner or company network may re-sign connections; Node 22.19+ uses the system certificates by itself, older Node needs NODE_EXTRA_CA_CERTS';
+const CERTIFICATE = /UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED|DEPTH_ZERO|CERT_|TLS/i;
+
+function connectionProblem(error: unknown): string {
+  if (error instanceof DrimeError) {
+    if (error.code === 'AUTH_INVALID') return 'Drime refused the token';
+    return CERTIFICATE.test(error.message) ? `${error.message}: ${CERT_HINT}` : error.message;
+  }
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'timed out after 20 seconds';
+  return (error as Error).message;
+}
+
+const workspace = z.object({ id: z.number(), name: z.string() }).loose();
+const entry = z.object({ id: z.number(), name: z.string(), type: z.string() }).loose();
+const note = z.object({ id: z.string(), title: z.string() }).loose();
+const database = z.object({ id: z.string(), title: z.string() }).loose();
+const workspaces = z.object({ workspaces: z.array(workspace) }).loose();
+const notes = z.object({ notes: z.array(note) }).loose();
+const databases = z.object({ databases: z.array(database) }).loose();
+
+/** Names the route whose answer no longer fits what this server reads from it. */
+async function lookAsExpected(client: DrimeClient, signal: AbortSignal): Promise<string | undefined> {
+  type Look = { path: string; query?: Record<string, string | number | boolean | undefined>; parse: (value: unknown) => void };
+  const routes: Look[] = [
+    { path: '/me/workspaces', parse: (value) => workspaces.parse(value) },
+    { path: '/drive/file-entries', query: { workspaceId: 0, perPage: 200, page: 1 }, parse: (value) => z.array(entry).parse(readPage(value).items) },
+    { path: '/v1/notes', query: { workspaceId: 0 }, parse: (value) => notes.parse(value) },
+    { path: '/v1/note-databases', query: { workspaceId: 0 }, parse: (value) => databases.parse(value) },
+  ];
+  for (const { path, query, parse } of routes) {
+    try {
+      parse(await client.request({ path, query, signal }));
+    } catch {
+      // The parse error may hold the value, so only the route is shown.
+      return signal.aborted ? 'timed out after 20 seconds' : path;
+    }
+  }
+  return undefined;
+}
+
+async function doctor(): Promise<number> {
   const checks: Array<[string, () => string | undefined]> = [
     ['Node 22 or newer', () => (Number(process.versions.node.split('.')[0]) >= 22 ? undefined : `this is ${process.version}`)],
     ['credential store', () => (defaultStore() === 'file' ? 'switched off by DRIME_MCP_SECRET_BACKEND' : keyringProblem())],
@@ -102,6 +146,37 @@ function doctor(): number {
     if (problem) failed++;
     console.log(`${problem ? 'FAIL' : 'ok  '}  ${name}${problem ? `: ${problem}` : ''}`);
   }
+
+  const report = (name: string, problem?: string) => {
+    if (problem === undefined) console.log(`ok    ${name}`);
+    else if (problem === 'skip') console.log(`skip  ${name}`);
+    else {
+      failed++;
+      console.log(`FAIL  ${name}: ${problem}`);
+    }
+  };
+
+  const secret = loadSecret();
+  if (!secret) {
+    report('token', 'no token; run `drime-mcp setup`');
+    report('connection to Drime', 'skip');
+    report('answers of Drime look as expected', 'skip');
+    return failed > 0 ? 1 : 0;
+  }
+  report('token');
+
+  const client = createClient({ token: () => secret.token });
+  const signal = AbortSignal.timeout(20_000);
+  const connection = await (async () => {
+    try {
+      await client.request({ path: '/me/workspaces', signal });
+      return undefined;
+    } catch (error) {
+      return connectionProblem(error);
+    }
+  })();
+  report('connection to Drime', connection);
+  report('answers of Drime look as expected', connection === undefined ? await lookAsExpected(client, signal) : 'skip');
   return failed > 0 ? 1 : 0;
 }
 
@@ -142,7 +217,7 @@ async function dispatch(command: string, args: string[]): Promise<number> {
   }
   if (args.length > 0) throw new UsageError();
   if (command === 'status') return status();
-  if (command === 'doctor') return doctor();
+  if (command === 'doctor') return await doctor();
   if (command === 'logout') {
     console.log(deleteToken() ? 'Token removed from this computer. To cancel it for good, delete it in the Drime settings too.' : 'There was no saved token.');
     if (process.env.DRIME_API_TOKEN) console.log(SOURCE_WARNINGS.env);

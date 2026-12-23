@@ -129,7 +129,8 @@ export function createClient({ token, baseUrl = defaultBaseUrl(), sleep = defaul
         if (error instanceof DrimeError) throw error;
         req.signal?.throwIfAborted();
         // Network failure or timeout, possibly after Drime already did the work.
-        const reason = timeout.signal.aborted ? 'Request timed out' : 'Network error';
+        const cause = (error as { cause?: { code?: string } }).cause?.code;
+        const reason = timeout.signal.aborted ? 'Request timed out' : cause ? `Network error (${cause})` : 'Network error';
         if (!idempotent) throw new DrimeError('UNCERTAIN', reason);
         if (last) throw new DrimeError('SERVER_ERROR', reason);
         wait = backoff(attempt);

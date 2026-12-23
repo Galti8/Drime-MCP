@@ -38,7 +38,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; badWorkspaces?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -91,6 +91,7 @@ export async function fakeDrime(t: TestContext) {
     const ok = { json: { status: 'success' } };
     const act = () => {
       if (route === '/users/me') return { json: { user: { id: 3, file_versioning_enabled: false } } };
+      if (route === '/me/workspaces' && trouble.badWorkspaces) return { json: { data: workspaces } };
       if (route === '/me/workspaces') return { json: { workspaces } };
       if (route === '/workspace_files') return { json: { files: 1, size: 10 } };
       if (route.startsWith('/workspace/') && verb === 'DELETE') {
