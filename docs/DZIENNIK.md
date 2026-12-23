@@ -162,3 +162,10 @@
 - Znalezione przy sprawdzaniu: przy antywirusie podmieniającym certyfikaty serwer nie łączył się, gdy klient nie przekazał `NODE_USE_SYSTEM_CA`. Teraz sam dołącza certyfikaty systemu.
 - Testy lokalne 157/157, na żywo 33/33, zadania agenta 14, 18, 19, 20, 24, 27, 28 zaliczone.
 - Druga porcja uwag: `drime_table_write` dodaje i przemianowuje kolumny (`columns`), `tables.deleteColumn` usuwa kolumnę po zgodzie, tabele zdjęte ze strony nie są brane za widoczne. Wzory: ciągła numeracja, osobna kolumna na każdą platformę, liczby w ramkach bez tabeli. Testy lokalne 159/159, na żywo 33/33, zadania agenta 21, 24, 25, 28 zaliczone.
+
+### Audyt Opus 5.6 i dziewięć nowości (2026-12-23)
+- Naprawione wszystkie błędy z audytu: historia przerwanych zapisów tabel i ostrzeżenie o uciętym `before`; zapis strony nie powtarza się sam, gdy ktoś ją w międzyczasie zmienił; równoległe `mkdir`, `move`, `rename` i `upload` mają wspólną kolejkę nazw; pobieranie nie tworzy plików, których słuchają agenci; niemożliwe daty odrzucane; niepotwierdzone napisy nie są zgłaszane jako nieudane.
+- Nowe: cofanie zapisu tabeli (`undo`), `onlyMissing`, `drime_page_look` i `preview`, `writeWorkspaces`, `drime_comments`, transkrypcje Drime, `doctor` sprawdza połączenie, wzór `whats-new`, mniej zapytań (50 usunięć: 152 → 54). Razem 28 narzędzi.
+- `writeWorkspaces` pilnuje klient HTTP: zapis bez podanego workspace'u (`into`) jest odrzucany, więc zapomniane miejsce kończy się odmową. Test przechodzi po wszystkich operacjach rejestru.
+- Podgląd rysuje własny HTML, nie aplikację Drime (ta wymaga logowania w przeglądarce). Wymiary zmierzone na zrzucie ekranu użytkownika. Chrome omija proxy dla adresów tego komputera, stąd `--proxy-bypass-list=<-loopback>`; z podmienionym `USERPROFILE` zawiesza się na Windows.
+- Transkrypcja (z kodu aplikacji, na wypełnionej nie sprawdzona): `{status, text, segments: [{start, text, speaker_id}], overrides: {nr: tekst}}`.

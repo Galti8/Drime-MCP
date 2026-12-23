@@ -54,8 +54,9 @@ Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozosta�
 | `drime_delete`, `drime_trash` | kosz, przywracanie, usuwanie na zawsze |
 | `drime_link` | linki publiczne z hasłem, datą końca i blokadą pobierania |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | strony razem z wyglądem jako Markdown: ramki, kolumny, tabele, kolory, ikona, okładka; cofanie; kopiowanie między workspace'ami. Stan strony sprzed ostatniej zmiany zostaje na Twoim komputerze w `state/pages` |
-| `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
-| `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze i tabele. Bez cofania; odpowiedź podaje poprzednie wartości |
+| `drime_page_look` | obraz strony, żeby agent widział też jej wygląd; `preview` w `drime_page_write` pokazuje nowy układ przed zapisem. Rysuje go na Twoim komputerze niewidoczny Chrome, Edge albo Chromium, bez sieci i bez Twojego logowania. Bardzo podobny do aplikacji Drime (jasny motyw), ale nie identyczny |
+| `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem (z napisów albo z transkrypcji Drime) i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
+| `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze (także tylko brakujące), kolumny i tabele. `undo` cofa ostatni zapis i odmawia, gdy ktoś zmienił później te same komórki |
 | `drime_comments` | komentarze na stronach: wątki z odpowiedziami, dodawanie, odpowiadanie, rozwiązywanie i otwieranie; każdy zapis jest sprawdzany odczytem |
 | `drime_skill` | **Drime Skills**, Twoje własne czynności: raz tłumaczysz, jak coś robić, agent to zapisuje, a potem wystarczy nazwa |
 | `drime_workflow` | **Drime workflow**: etapy, które ruszają same po określonej pracy, np. „po dodaniu filmów w workspace X sprawdź ich podsumowanie”. Opis niżej |
@@ -78,6 +79,8 @@ Co Cię chroni:
 
 - Plików z tokenami, kluczy SSH, profili przeglądarek i podobnych miejsc nie da się wysłać, cokolwiek usłyszy agent.
 - Tekst z plików jest oznaczany jako dane, żeby agent nie wziął ukrytych w nim poleceń za Twoje. To zmniejsza ryzyko, ale go nie usuwa.
+- **Zapis tylko tam, gdzie pozwolisz.** Powiedz *„niech agenci zapisują tylko w workspace Firma”* (`writeWorkspaces`): zmiany gdzie indziej są odrzucane, zanim cokolwiek zostanie wysłane, a odczyt działa dalej. Poszerzyć to możesz tylko Ty.
+- Pobieranie nie utworzy plików, których słuchają agenci i edytory, np. `CLAUDE.md`, `.mcp.json` ani niczego w `.claude`, `.vscode`, `.github`.
 - Hasła i tokeny są usuwane z odpowiedzi i z historii.
 
 Czego to nie załatwia:
@@ -86,7 +89,7 @@ Czego to nie załatwia:
 - `DRIME_API_TOKEN` działa, ale może go odczytać każdy program. Służy tylko do automatyzacji.
 
 W swoim kliencie nie zezwalaj na stałe na te narzędzia, żeby widzieć każde wywołanie: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
-`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Strony da się cofnąć (`undo`), tabel nie: gdy pracują na nich inni, zostaw pytanie także przy `drime_page_write` i `drime_table_write`.
+`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Na stronach i w tabelach `undo` cofa tylko ostatnią zmianę: gdy pracują tam inni, zostaw pytanie także przy `drime_page_write`, `drime_table_write` i `drime_comments`.
 
 Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/settings.json` (ścieżki dla Windows; na macOS `~/Library/Application Support/drime-mcp`, na Linuksie `~/.config/drime-mcp` i `~/.local/state/drime-mcp`):
 

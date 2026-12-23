@@ -54,8 +54,9 @@ When a file is not in your default workspace, the agent asks before it looks in 
 | `drime_delete`, `drime_trash` | trash, restore, delete for good |
 | `drime_link` | public links with password, end date, download switch |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | pages with their layout as Markdown: boxes, columns, tables, colours, icon, cover; undo; copying between workspaces. The state before the last change of each page is kept on your computer in `state/pages` |
-| `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them and mistakes in their subtitles; links .srt/.vtt files to the right films |
-| `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows, create. No undo; the answer has the old values |
+| `drime_page_look` | a picture of a page, so that the agent sees its layout too; `preview` in `drime_page_write` shows a new layout before it is saved. Drawn on your computer by Chrome, Edge or Chromium, hidden, without network and without your login. Close to the Drime app (light theme), not identical |
+| `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them (from subtitles, or from Drime's own transcript) and mistakes in their subtitles; links .srt/.vtt files to the right films |
+| `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows (also only the missing ones), add columns, create. `undo` takes back the last write, and refuses when somebody changed the same cells since |
 | `drime_comments` | comments on pages: read as threads with replies, add, reply, resolve, reopen; every write is checked by reading back |
 | `drime_skill` | **Drime Skills**, your own ways of doing jobs: explain once, let the agent save it, then call it by its name |
 | `drime_workflow` | **Drime workflow**: stages that start by themselves after certain work, for example "after new films in workspace X, check their summary". See below |
@@ -78,6 +79,8 @@ What protects you:
 
 - Token files, SSH keys, browser profiles and similar places can never be uploaded, whatever the agent is told.
 - Text from files is marked as data, so that instructions hidden in a file are not taken for yours. This lowers the risk; it does not remove it.
+- **Writing only where you allow it.** Say *"let the agents write only in the workspace Company"* (`writeWorkspaces`): changes anywhere else are refused before anything is sent, reading still works. Only you can widen it.
+- Downloads cannot create files that agents or editors obey, such as `CLAUDE.md`, `.mcp.json` or anything in `.claude`, `.vscode`, `.github`.
 - Passwords and tokens are removed from answers and from the history.
 
 What does not:
@@ -86,7 +89,7 @@ What does not:
 - `DRIME_API_TOKEN` works, but every program can read it. It is meant for automation only.
 
 In your client, do not allow these tools permanently, so that you see each call: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
-`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Pages have `undo`, tables do not: keep `drime_page_write` and `drime_table_write` on asking too when others work on them.
+`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Pages and tables have an `undo` for the last change only: keep `drime_page_write`, `drime_table_write` and `drime_comments` on asking too when others work there.
 
 To keep Claude Code away from this server's own files, add to `~/.claude/settings.json` (Windows paths; on macOS `~/Library/Application Support/drime-mcp`, on Linux both `~/.config/drime-mcp` and `~/.local/state/drime-mcp`):
 

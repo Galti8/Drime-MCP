@@ -196,6 +196,19 @@ try {
     await done('drime_workflow', { action: 'delete', name, confirm: true });
     return workflows[0].about;
   });
+  await check('comments on a page, and a picture of it', async () => {
+    const title = `${FOLDER} rozmowa`;
+    const page = (await done('drime_page_write', { title, markdown: '# Żagiel\n\ntekst', workspace: 'personal' })).result.id;
+    id.pages.push(page);
+    const first = (await done('drime_comments', { page, action: 'add', text: 'Pierwszy' })).result.id;
+    await done('drime_comments', { page, action: 'reply', comment: first, text: 'Odpowiedź' });
+    const { threads } = (await done('drime_comments', { page })).result;
+    need(threads.length === 1 && threads[0].replies.length === 1, `threads: ${JSON.stringify(threads)}`);
+    await done('drime_comments', { page, action: 'resolve', comment: first });
+    await done('drime_comments', { page, action: 'reopen', comment: first });
+    need((await done('drime_page_look', { page })).result.parts === 1, 'the picture has other parts');
+  });
+
   await check('table on a page: create, tick, read, delete', async () => {
     const title = `_drime-mcp-test ${randomUUID().slice(0, 8)}`;
     const { id: page } = (await done('drime_page_write', { title, markdown: 'Filmy', workspace: 'personal' })).result;
