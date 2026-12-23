@@ -7,6 +7,9 @@ type Table = { title: string; columns: Array<{ name: string; type: string; width
 type Tables = Map<string, Table>;
 type Page = { title: string; icon?: string; cover?: string; blocks: Block[]; tables?: Tables };
 
+/** Measured on the real app: width of the content, and the column with the row numbers. */
+const WIDTH = 858;
+const ROW_NUMBER = 40;
 /** Words and background; the soft shades of the editor. */
 const COLORS: Record<string, [string, string]> = {
   gray: ['#9b9a97', '#ebeced'], brown: ['#64473a', '#e9e5e3'], red: ['#e03e3e', '#fbe4e4'], orange: ['#d9730d', '#f6e9d9'], yellow: ['#dfab01', '#fbf3db'],
@@ -135,10 +138,13 @@ function databaseHtml(block: Block, tables: Tables): string {
   const columns = Array.isArray(table.columns) ? table.columns : [];
   const widths = columns.map((column) => numberSize(column.width) || 120);
   const total = widths.reduce((sum, width) => sum + width, 0);
-  const head = `<tr>${columns.map((column) => `<th>${esc(String(column.name ?? ''))}</th>`).join('')}</tr>`;
+  // The app cuts the table at the edge of the page and lets people scroll sideways.
+  let right = ROW_NUMBER;
+  const hidden = columns.filter((_column, index) => (right += widths[index]!) > WIDTH).map(({ name }) => String(name ?? ''));
+  const head = `<tr><th></th>${columns.map((column) => `<th>${esc(String(column.name ?? ''))}</th>`).join('')}</tr>`;
   const rows = Array.isArray(table.rows) ? table.rows : [];
-  const body = rows.map((row) => `<tr>${columns.map((column, index) => `<td class="db-cell">${dbCell(String(column.type ?? 'text'), Array.isArray(row) ? row[index] : undefined)}</td>`).join('')}</tr>`).join('');
-  return `<div class="database"><div class="database-title">${esc(String(table.title ?? ''))}</div><div class="table-wrap"><table class="db-table" style="table-layout:fixed;width:${total}px">${colgroup(widths)}${head}${body}</table></div></div>`;
+  const body = rows.map((row, at) => `<tr><td class="row-number">${at + 1}</td>${columns.map((column, index) => `<td class="db-cell">${dbCell(String(column.type ?? 'text'), Array.isArray(row) ? row[index] : undefined)}</td>`).join('')}</tr>`).join('');
+  return `<div class="database"><div class="database-title">${esc(String(table.title ?? ''))}</div><div class="table-wrap"><table class="db-table" style="table-layout:fixed;width:${total + ROW_NUMBER}px">${colgroup([ROW_NUMBER, ...widths])}${head}${body}</table></div>${hidden.length ? `<div class="hidden-columns">↔ cut off or only seen after scrolling: ${esc(hidden.join(', '))}</div>` : ''}</div>`;
 }
 
 function blockHtml(block: Block, tables: Tables): string {
@@ -199,7 +205,7 @@ function blocksHtml(blocks: Block[], tables: Tables): string {
   return out;
 }
 
-const CSS = `*{box-sizing:border-box}html,body{margin:0;padding:0}body{width:1000px;background:#fff;color:#1f2328;font-family:"Inter","Segoe UI",sans-serif;font-size:16px;line-height:1.5;overflow-wrap:break-word}.cover{height:180px}.page{width:900px;margin:0 auto;padding:28px 0 60px}.icon{font-size:44px;line-height:1;margin-bottom:8px}.icon-picture{width:48px;height:48px;border-radius:8px;background:#d7dbdf;margin-bottom:8px}h1{font-size:32px;line-height:1.2;margin:0 0 24px;font-weight:700}h2{font-size:26px;margin:28px 0 10px}h3{font-size:22px;margin:24px 0 8px}h4{font-size:19px;margin:20px 0 6px}h5{font-size:17px;margin:18px 0 6px}h6{font-size:16px;margin:16px 0 6px}p{margin:0 0 10px}ul,ol{margin:0 0 10px;padding-left:24px}li{margin:2px 0}li>ul,li>ol{margin:4px 0}blockquote{margin:0 0 10px;padding:6px 14px;border-left:3px solid #d0d4d9;color:#5c6670}hr{border:none;border-top:1px solid #e2e5e9;margin:18px 0}pre{margin:0 0 12px;padding:12px;background:#f6f7f9;border-radius:6px;overflow-x:auto}code{font-family:Consolas,"Liberation Mono",monospace;font-size:14px;background:#f1f2f4;border-radius:3px;padding:0 3px}pre code{background:none;padding:0}.check{display:inline-block;width:18px}.checks{list-style:none;padding-left:2px}.nested{padding-left:24px}.callout>.nested,blockquote>.nested,.toggle-body>.nested{padding-left:0}.columns{display:flex;gap:16px;margin:0 0 10px}.column{min-width:0}.callout{border-radius:6px;padding:12px 14px;margin:0 0 12px}.callout-emoji{margin-right:6px}.callout-info{background:#eef4ff;border:1px solid #cfe0ff}.callout-success{background:#e9f7ef;border:1px solid #bfe6cf}.callout-warning{background:#fff6e5;border:1px solid #ffe1a8}.callout-danger{background:#fdecec;border:1px solid #f6c8c8}.callout-tip{background:#f3f0ff;border:1px solid #ddd2ff}.table-wrap{overflow-x:auto;margin:0 0 12px}table{border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #e2e5e9;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f1f2f4;font-weight:700}.db-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.database-title{font-weight:700;margin:0 0 8px}.toc,.image,.unknown{background:#eef0f2;border:1px solid #d8dce0;border-radius:6px;padding:10px 12px;margin:0 0 10px;color:#5c6670}.unknown-type{font-weight:700}.toggle-body{margin-top:4px}details>summary{cursor:pointer}`;
+const CSS = `*{box-sizing:border-box}html,body{margin:0;padding:0}body{width:1000px;background:#fff;color:#1f2328;font-family:"Inter","Segoe UI",sans-serif;font-size:15px;line-height:1.5;overflow-wrap:break-word}.cover{height:160px}.page{width:${WIDTH}px;margin:0 auto;padding:40px 0 60px}.icon{font-size:64px;line-height:1;margin-bottom:24px}.icon-picture{width:76px;height:76px;border-radius:12px;background:#b9bec4;margin-bottom:40px}.cover+.page>.icon,.cover+.page>.icon-picture{margin-top:-78px}.title{font-size:38px}h1{font-size:34px;line-height:1.2;margin:28px 0 14px;font-weight:700}h2{font-size:29px;margin:26px 0 10px}h3{font-size:21px;margin:22px 0 8px}h4{font-size:19px;margin:20px 0 6px}h5{font-size:17px;margin:18px 0 6px}h6{font-size:16px;margin:16px 0 6px}p{margin:0 0 10px}ul,ol{margin:0 0 10px;padding-left:24px}li{margin:2px 0}li>ul,li>ol{margin:4px 0}blockquote{margin:0 0 10px;padding:6px 14px;border-left:3px solid #d0d4d9;color:#5c6670}hr{border:none;border-top:1px solid #e2e5e9;margin:18px 0}pre{margin:0 0 12px;padding:12px;background:#f6f7f9;border-radius:6px;overflow-x:auto}code{font-family:Consolas,"Liberation Mono",monospace;font-size:14px;background:#f1f2f4;border-radius:3px;padding:0 3px}pre code{background:none;padding:0}.check{display:inline-block;width:18px}.checks{list-style:none;padding-left:2px}.nested{padding-left:24px}.callout>.nested,blockquote>.nested,.toggle-body>.nested{padding-left:0}.columns{display:flex;gap:16px;margin:0 0 10px}.column{min-width:0}.callout{border-radius:6px;padding:12px 14px;margin:0 0 12px}.callout-emoji{margin-right:6px}.callout-info{background:#eef4ff;border:1px solid #cfe0ff}.callout-success{background:#e9f7ef;border:1px solid #bfe6cf}.callout-warning{background:#fff6e5;border:1px solid #ffe1a8}.callout-danger{background:#fdecec;border:1px solid #f6c8c8}.callout-tip{background:#e6f6f0;border:1px solid #b9e4d3}.table-wrap{overflow-x:auto;margin:0 0 12px}table{border-collapse:collapse;table-layout:fixed;font-size:14px}th,td{border:1px solid #e2e5e9;padding:9px 10px;vertical-align:top;text-align:left}th{background:#f1f2f4;font-weight:700}.db-table th,.db-table td{padding:7px 10px}.db-table .row-number{color:#8a929a;text-align:center;padding:7px 2px}.hidden-columns{color:#b45309;font-size:13px;margin:-6px 0 12px}.db-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.database-title{font-weight:700;margin:0 0 8px}.toc,.image,.unknown{background:#eef0f2;border:1px solid #d8dce0;border-radius:6px;padding:10px 12px;margin:0 0 10px;color:#5c6670}.unknown-type{font-weight:700}.toggle-body{margin-top:4px}details>summary{cursor:pointer}`;
 
 export function toHtml(page: Page): string {
   const tables = page.tables ?? new Map<string, Table>();
@@ -218,7 +224,7 @@ export function toHtml(page: Page): string {
 ${cover}
 <div class="page">
 ${icon}
-<h1>${esc(page.title)}</h1>
+<h1 class="title">${esc(page.title)}</h1>
 ${blocksHtml(page.blocks, tables)}
 </div>
 </body>

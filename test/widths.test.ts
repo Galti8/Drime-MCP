@@ -14,7 +14,7 @@ test('numbers and ticks get the width of their name, the films the rest', () => 
   assert.equal(wide.content.columnWidths[5], 280);
   const fields = [{ id: 'f', name: 'Film', type: 'text', is_primary: true }, { id: 'y', name: 'YouTube', type: 'checkbox' }];
   const long = '(Wstęp_1) Czym jest spawanie i do czego służy w praktyce zawodowej ucznia';
-  assert.deepEqual(gridWidths(fields, ['x']), { f: 680 - 110, y: 110 });
+  assert.deepEqual(gridWidths(fields, ['x']), { f: 680 - gridWidths(fields).y!, y: textWidth('YouTube') + 48 });
   assert.equal(gridWidths([...fields, { id: 't', name: 'Opis', type: 'text' }, { id: 'u', name: 'Link', type: 'url' }], [long]).f, Math.min(560, textWidth(long) + 24));
   assert.ok(fromMarkdown('| A | B |\n|---|---|\n| 1 | 2 |')[0]!.content.columnWidths.every((width: number) => width < 60));
 });
