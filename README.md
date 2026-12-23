@@ -1,47 +1,75 @@
-# drime-mcp
+# Drime MCP
 
-[Polska wersja](README.pl.md)
+**Let Claude, ChatGPT and OpenCode work in your [Drime](https://drime.cloud) cloud storage.** Say what you need; the agent finds, sends, sorts and shares files, writes pages, fills tables and links subtitles to films.
 
-An unofficial [MCP](https://modelcontextprotocol.io) server for [Drime](https://drime.cloud) cloud storage. It lets Claude Code, Claude Desktop and OpenCode
-work with your files: find, send, download, move, copy, share, tag, comment, and restore. Not made or supported by Drime.
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) ![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen) [![MCP](https://img.shields.io/badge/MCP-server-orange)](https://modelcontextprotocol.io)
+
+[Po polsku](README.pl.md) · [Install](#install) · [Let an agent install it](#let-an-agent-install-it) · [Tools](#tools) · [Safety](#safety)
+
+> Unofficial. Not made or supported by Drime.
+
+![A Drime page made by an agent: a table of films, a table to tick off and coloured boxes with numbers](docs/images/page.jpg)
+
+*An example page, as the agent itself sees it with `drime_page_look`.*
+
+## Why this one
 
 - **It checks its work.** After a change it reads the data back from Drime and tells the agent whether it really happened. Where Drime gives no way to check, it says so.
 - **It asks before it destroys.** Deleting means the trash. Deleting for good needs your yes.
 - **It never replaces a file silently.** When a name is taken, it stops and asks.
 - **Your token stays out of the chat.** It is kept in the credential store of your system, not in a configuration file.
-
-## Install
-
-You need [Node.js](https://nodejs.org) 22 or newer. The package is not on npm yet, so use a copy of this repository.
-
-1. In Drime open **Settings → Developers → API access tokens** and create a token only for this server. Give it the permissions you want agents to have; *Read Only* is a good start.
-2. Enter the token. What you type stays invisible.
-   - Windows: double-click `scripts\setup.cmd`
-   - macOS, Linux: `sh scripts/setup.sh`
-
-   Never paste the token into a chat with an agent.
-3. The setup prints ready configurations for your client. You can print them again:
-
-```sh
-node dist/index.js config claude-code      # a command to run in a terminal
-node dist/index.js config claude-desktop   # add to claude_desktop_config.json (Settings → Developer → Edit Config)
-node dist/index.js config opencode         # add to opencode.json
-```
-
-Start a new session (in Claude Desktop: quit and open the app) and ask: *"Check the Drime status."*
-
-Tried with Claude Code, OpenCode 1.18 (connection only) and Command Code on Windows. Command Code on Windows does not start servers whose path has a space in it. Claude Desktop, macOS and Linux have not been tried yet.
+- **It learns your ways.** Explain a job once, save it as a skill, then call it by its name.
 
 ## What to say
 
 - "Send report.pdf to /Projects/2026 and give me a link that works for 7 days."
 - "Download the folder Photos." It goes to your system Downloads folder as a ZIP.
 - "From now on save downloads in D:\Work." or "…just this once."
-- "Move Photos to the workspace Company."
+- "Make a page with a table of all films in this folder and boxes to tick off."
+- "Link the subtitles to the films and tell me which ones have mistakes."
 - "Restore contract.docx from the trash."
 - "What takes the most space?" · "What did you change in Drime yesterday?"
 
 When a file is not in your default workspace, the agent asks before it looks in the others.
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). The package is not on npm yet, so use a copy of this repository.
+
+### Let an agent install it
+
+Paste this to Claude Code, Codex or another agent that can run commands:
+
+> Install the MCP server from https://github.com/Galti8/Drime-MCP. Follow its llms-install.md exactly. I will enter the token myself.
+
+### By hand
+
+1. Get the code, into a folder that will stay where it is:
+
+   ```sh
+   git clone https://github.com/Galti8/Drime-MCP.git
+   ```
+
+2. In Drime open **Settings → Developers → API access tokens** and create a token only for this server. Give it the permissions you want agents to have; *Read Only* is a good start.
+3. Enter the token. This also builds the server the first time. What you type stays invisible.
+   - Windows: double-click `scripts\setup.cmd`
+   - macOS, Linux: `sh scripts/setup.sh`
+
+   Never paste the token into a chat with an agent.
+4. The setup prints ready configurations. You can print yours again in the folder `Drime-MCP`:
+
+   | Client | Command | Where it goes |
+   |---|---|---|
+   | Claude Code | `node dist/index.js config claude-code` | run the printed command in a terminal |
+   | Claude Desktop | `node dist/index.js config claude-desktop` | `claude_desktop_config.json` (Settings → Developer → Edit Config) |
+   | ChatGPT desktop, Codex | `node dist/index.js config chatgpt` | `~/.codex/config.toml` |
+   | OpenCode | `node dist/index.js config opencode` | `opencode.json` |
+
+5. Start a new session (in a desktop app: quit and open it) and ask: *"Check the Drime status."*
+
+To update: `git pull`, `npm ci`, `npm run build`, and start the client again.
+
+Tried on Windows with Claude Code, OpenCode 1.18 (connection only) and Command Code (which does not start servers whose path has a space in it). Not tried yet: Claude Desktop, ChatGPT, macOS and Linux; [tell us](https://github.com/Galti8/Drime-MCP/issues) how it went. ChatGPT in a web browser cannot use it, because it reaches only servers on the internet.
 
 ## Tools
 

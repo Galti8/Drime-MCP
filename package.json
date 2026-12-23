@@ -2,7 +2,26 @@
   "name": "drime-mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "Unofficial MCP server for Drime cloud storage (drime.cloud)",
+  "description": "Unofficial MCP server for Drime cloud storage: lets Claude, ChatGPT and OpenCode work with your files, pages, tables and films",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "drime",
+    "drime-cloud",
+    "cloud-storage",
+    "claude",
+    "chatgpt",
+    "codex",
+    "opencode",
+    "ai-agents"
+  ],
+  "homepage": "https://github.com/Galti8/Drime-MCP#readme",
+  "bugs": "https://github.com/Galti8/Drime-MCP/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Galti8/Drime-MCP.git"
+  },
   "license": "MIT",
   "type": "module",
   "bin": {

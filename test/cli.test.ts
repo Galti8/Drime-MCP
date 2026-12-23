@@ -112,6 +112,7 @@ test('DRIME_BASE_URL cannot send the token to another computer', async (t) => {
 test('client configuration', () => {
   assert.equal(clientConfig('claude-code', 'C:\\a b\\index.js'), 'claude mcp add --transport stdio --scope user drime -- node "C:\\a b\\index.js"');
   assert.deepEqual(JSON.parse(clientConfig('claude-desktop', '/x/_npx/1/index.js')).mcpServers.drime, { command: 'npx', args: ['-y', 'drime-mcp'] });
+  assert.match(clientConfig('chatgpt', 'C:\\a b\\index.js'), /^\[mcp_servers\.drime\]\ncommand = "node"\nargs = \["C:\\\\a b\\\\index\.js"\]\ntool_timeout_sec = 3600\n/);
   assert.deepEqual(JSON.parse(clientConfig('opencode', '/x/index.js')).mcp.servers.drime.command, ['node', '/x/index.js']);
 });
 

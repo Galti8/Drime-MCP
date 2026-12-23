@@ -21,7 +21,7 @@ const USAGE = `drime-mcp ${VERSION}
   drime-mcp prefs set <key> <value>      keys: ${PREF_KEYS.join(', ')}
   drime-mcp prefs unset <key>
   drime-mcp history [--clear]            changes made in Drime in the last 30 days
-  drime-mcp config <client>              claude-code, claude-desktop or opencode
+  drime-mcp config <client>              claude-code, claude-desktop, chatgpt or opencode
   drime-mcp doctor                       check this computer and the connection to Drime, changes nothing in Drime
   drime-mcp logout                       remove the token from this computer
 
@@ -54,6 +54,9 @@ export function clientConfig(client: string, entry: string): string {
       return `claude mcp add --transport stdio --scope user drime -- ${command.map((part) => (/^[\w-]+$/.test(part) ? part : `"${part}"`)).join(' ')}`;
     case 'claude-desktop':
       return json({ mcpServers: { drime: { command: command[0], args: command.slice(1) } } });
+    case 'chatgpt':
+      // Without these, ChatGPT ends every call after 60 seconds, which is too short for big files. JSON strings are valid TOML.
+      return `[mcp_servers.drime]\ncommand = ${JSON.stringify(command[0])}\nargs = [${command.slice(1).map((part) => JSON.stringify(part)).join(', ')}]\ntool_timeout_sec = 3600\ndefault_tools_approval_mode = "writes"`;
     case 'opencode':
       return json({ mcp: { servers: { drime: { type: 'local', command } } } });
     default:
@@ -211,7 +214,7 @@ async function dispatch(command: string, args: string[]): Promise<number> {
     await setup({ stdin: options.stdin ?? false, store: options.store });
     if (options.stdin) return 0;
     const entry = realpathSync(process.argv[1]!);
-    for (const client of ['claude-code', 'claude-desktop', 'opencode']) console.log(`\n--- ${client} ---\n${clientConfig(client, entry)}`);
+    for (const client of ['claude-code', 'claude-desktop', 'chatgpt', 'opencode']) console.log(`\n--- ${client} ---\n${clientConfig(client, entry)}`);
     console.log('');
     return status();
   }
