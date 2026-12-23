@@ -208,6 +208,12 @@ try {
     need(width('Film') >= 280 && width('YouTube') < 130, `widths: ${JSON.stringify(views[0].config)}`);
     await done('drime_table_write', { table: title, workspace: 'personal', update: [{ row: 'zagiel', set: { YouTube: true, Stan: 'Gotowe', Czas: null } }] });
     await done('drime_table_write', { table, columns: { rename: [{ from: 'YouTube', to: 'YT' }], add: [{ name: 'Insta', type: 'checkbox' }] }, update: [{ row: 'Ster', set: { Insta: true } }] });
+    const seen = async () => JSON.stringify((await done('drime_table_read', { table })).result.rows);
+    const before = await seen();
+    const more = await done('drime_table_write', { table, onlyMissing: true, add: [{ Film: 'ster' }, { Film: 'Maszt' }], update: [{ row: 'Ster', set: { YT: true, Czas: 5, Data: '2026-12-01' } }] });
+    need(more.result.added === 1 && more.result.alreadyThere[0] === 'ster', 'onlyMissing added a row that was there');
+    await done('drime_table_write', { table, undo: true });
+    need((await seen()) === before, `undo left something: ${await seen()} instead of ${before}`);
     const { rows, columns: made } = (await done('drime_table_read', { table: page })).result;
     need(rows[0].YT === true && rows[1].Insta === true, `columns: ${JSON.stringify(rows)}`);
     await done('drime_run', { id: 'tables.deleteColumn', params: { tableId: table, columnId: made.find(({ name }) => name === 'Insta').id }, confirm: true });
