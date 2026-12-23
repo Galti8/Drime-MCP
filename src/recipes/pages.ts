@@ -11,6 +11,7 @@ import type { Envelope } from '../result/envelope.ts';
 import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
+import { draw } from './look.ts';
 import { remind } from './workflows.ts';
 import { chooseWorkspace, requireWorkspace, workspaceName } from './workspaces.ts';
 
@@ -186,6 +187,7 @@ export interface PageInput {
   cover?: string;
   dropKept?: boolean;
   undo?: boolean;
+  preview?: boolean;
   workspace?: number;
 }
 
@@ -216,6 +218,11 @@ async function create(call: Call, body: Note, workspace: { id: number; name: str
   }).then((reply) => remind(call, reply, { action: 'page', workspaceId: workspace.id, items: [{ name: body.title }] }));
 }
 
+const previewed = async (call: Call, note: Note, blocks: Block[]): Promise<Reply> => {
+  const { next, ...picture } = await draw(call, note, blocks);
+  return { status: 'preview', action: 'drime_page_write', ...picture, next: `Nothing was saved. Look at the picture; when it is good, send the same call without preview.${next ? ' It shows only the top of the page; the rest can be seen after saving.' : ''}` };
+};
+
 /** One change after another: two at once would both start from the same page, and the first would be lost. */
 export const writePage = (call: Call, input: PageInput): Promise<Reply> => inTurn('pages', () => writeNow(call, input));
 
@@ -225,7 +232,9 @@ async function writeNow(call: Call, input: PageInput): Promise<Reply> {
   const look = { ...(title === undefined ? {} : { title }), ...(icon === undefined ? {} : { icon: iconOf(icon) }), ...(cover === undefined ? {} : { cover: coverOf(cover) }) };
   if (page === undefined) {
     if (!title || edits || input.undo) throw new DrimeError('BAD_INPUT', 'A new page needs title and markdown. To change a page, name it in "page"');
-    return create(call, { ...look, content: fromMarkdown(markdown ?? '') }, await place(call, input.workspace), action);
+    const content = fromMarkdown(markdown ?? '');
+    if (input.preview) return previewed(call, look, content);
+    return create(call, { ...look, content }, await place(call, input.workspace), action);
   }
   if ([markdown, edits, input.undo || undefined].filter((value) => value !== undefined).length > 1) throw new DrimeError('BAD_INPUT', 'Give only one of markdown, edits and undo');
   const note = await findPage(call, page, input.workspace);
@@ -253,6 +262,7 @@ async function writeNow(call: Call, input: PageInput): Promise<Reply> {
     body = { ...look, content: reuse(fromMarkdown(changed, text.keep, input.dropKept), before) };
   }
   if (Object.keys(body).length === 0) throw new DrimeError('BAD_INPUT', 'Nothing to change. Give markdown, edits, title, icon, cover or undo');
+  if (input.preview) return previewed(call, { ...note, ...body }, body.content ?? before);
   return journaled(action, note.title, await workspaceName(call.client, note.workspace_id ?? 0, call.mcp.mcpReq.signal), async () => {
     const changed = await put(call, note, body);
     if (!changed) return unread(action, note.id, body.title ?? note.title);

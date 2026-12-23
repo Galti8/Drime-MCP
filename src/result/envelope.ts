@@ -11,15 +11,17 @@ export interface Envelope {
   workspace?: unknown;
   result?: unknown;
   error?: unknown;
+  /** JPEG pictures, base64; they go out as images next to the text. */
+  pictures?: string[];
   warnings?: string[];
   /** Workflows of the user that this work started or that are open. */
   workflows?: unknown[];
   next?: string;
 }
 
-export function toResult(envelope: Envelope): CallToolResult {
+export function toResult({ pictures = [], ...envelope }: Envelope): CallToolResult {
   const isError = ['failed', 'uncertain', 'partial'].includes(envelope.status);
-  return { ...(isError ? { isError } : {}), content: [{ type: 'text', text: JSON.stringify({ ok: envelope.status === 'done', ...envelope }) }] };
+  return { ...(isError ? { isError } : {}), content: [{ type: 'text', text: JSON.stringify({ ok: envelope.status === 'done', ...envelope }) }, ...pictures.map((data) => ({ type: 'image' as const, data, mimeType: 'image/jpeg' }))] };
 }
 
 /** A DrimeError becomes an answer the model can act on; anything else is a bug and is passed on. */

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { DrimeError } from '../http/errors.ts';
@@ -38,6 +38,8 @@ export async function photograph(html: string, { from = 0, count = 3, signal }: 
   signal?.throwIfAborted();
   const profile = mkdtempSync(path.join(tmpdir(), 'drime-mcp-look-'));
   const { DRIME_API_TOKEN: _secret, ...env } = process.env;
+  // With another home than the system knows, Chrome on Windows waits for ever.
+  if (process.platform === 'win32') env.USERPROFILE = userInfo().homedir;
   const child = spawn(browser, [
     '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
     // Without the second one, addresses of this computer would still be reached.

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { DrimeClient } from '../http/client.ts';
 import { FORMAT } from '../pages/markdown.ts';
 import { copyPage, COVERS, readPage, writePage } from '../recipes/pages.ts';
+import { lookAt } from '../recipes/look.ts';
 import { findWorkspace } from '../recipes/workspaces.ts';
 import { respond } from '../result/envelope.ts';
 
@@ -23,6 +24,17 @@ export function registerPages(server: McpServer, client: DrimeClient): void {
   );
 
   server.registerTool(
+    'drime_page_look',
+    {
+      title: 'See a Drime page',
+      description: 'A picture of a page, to judge its layout with your own eyes: after building or changing one, or when the user speaks about how it looks. For the words use drime_page_read. Needs Chrome, Edge or Chromium on this computer.',
+      inputSchema: z.object({ page, part: z.number().int().positive().optional().describe('For long pages: where to go on, from "next"'), workspace }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    ({ page, part, workspace }, mcp) => respond('drime_page_look', async () => lookAt({ server, client, mcp }, page, await findWorkspace(client, workspace, mcp.mcpReq.signal), part)),
+  );
+
+  server.registerTool(
     'drime_page_write',
     {
       title: 'Create or change a Drime page',
@@ -39,6 +51,7 @@ export function registerPages(server: McpServer, client: DrimeClient): void {
         cover: z.union([z.enum(['', ...COVERS]), z.url({ protocol: /^https$/ })]).optional().describe('A ready background or an https picture; "" removes it'),
         dropKept: z.boolean().optional().describe('true only when the user wants the [[keep n]] things gone'),
         undo: z.boolean().optional(),
+        preview: z.boolean().optional().describe('true: save nothing, only show a picture of the page as it would be'),
         workspace,
       }),
       annotations: WRITE,

@@ -84,7 +84,7 @@ test('a page converted with fromMarkdown keeps callouts, columns, toggle, table 
   assert.ok(html.includes('columns'));
   assert.ok(html.includes('Lewy'));
   assert.ok(html.includes('prawy'));
-  assert.ok(html.includes('style="color:blue;background-color:yellow;text-align:center"'));
+  assert.ok(html.includes('style="color:#0b6e99;background-color:#fbf3db;text-align:center"'));
   assert.ok(html.includes('<details open>'));
   assert.ok(html.includes('ukryte'));
   assert.ok(html.includes('<table'));

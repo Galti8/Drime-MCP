@@ -7,7 +7,11 @@ type Table = { title: string; columns: Array<{ name: string; type: string; width
 type Tables = Map<string, Table>;
 type Page = { title: string; icon?: string; cover?: string; blocks: Block[]; tables?: Tables };
 
-const COLORS = ['gray', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'];
+/** Words and background; the soft shades of the editor. */
+const COLORS: Record<string, [string, string]> = {
+  gray: ['#9b9a97', '#ebeced'], brown: ['#64473a', '#e9e5e3'], red: ['#e03e3e', '#fbe4e4'], orange: ['#d9730d', '#f6e9d9'], yellow: ['#dfab01', '#fbf3db'],
+  green: ['#4d6461', '#ddedea'], blue: ['#0b6e99', '#ddebf1'], purple: ['#6940a5', '#eae4f2'], pink: ['#ad1a72', '#f4dfeb'],
+};
 // The same names as COVERS in src/recipes/pages.ts.
 const COVER_NAMES = ['peach', 'rose', 'citrus', 'sunset', 'amber', 'lavender', 'mint', 'ocean', 'meadow', 'aurora', 'plum', 'linen', 'midnight', 'forest', 'cosmos', 'graphite'];
 const COVER_GRADIENTS: Record<string, string> = {
@@ -37,7 +41,9 @@ const propsOf = (block: Block): Record<string, any> => (Array.isArray(block.prop
 const contentOf = (block: Block): Inline[] => (typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : Array.isArray(block.content) ? block.content : []);
 const childrenOf = (block: Block): Block[] => block.children ?? [];
 
-const colorOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== 'default' && COLORS.includes(value) ? value : undefined);
+const shade = (value: unknown, which: 0 | 1): string | undefined => (typeof value === 'string' && Object.hasOwn(COLORS, value) ? COLORS[value]![which] : undefined);
+const colorOf = (value: unknown) => shade(value, 0);
+const backgroundOf = (value: unknown) => shade(value, 1);
 const alignOf = (value: unknown): string | undefined => (value === 'center' || value === 'right' || value === 'justify' ? value : undefined);
 const numberSize = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 
@@ -45,7 +51,7 @@ const blockStyle = (props: Record<string, any>): string => {
   const parts: string[] = [];
   const color = colorOf(props.textColor);
   if (color) parts.push(`color:${color}`);
-  const background = colorOf(props.backgroundColor);
+  const background = backgroundOf(props.backgroundColor);
   if (background) parts.push(`background-color:${background}`);
   const alignment = alignOf(props.textAlignment);
   if (alignment) parts.push(`text-align:${alignment}`);
@@ -56,7 +62,7 @@ const calloutStyle = (props: Record<string, any>): string => {
   const parts: string[] = [];
   const color = colorOf(props.fgColor);
   if (color) parts.push(`color:${color}`);
-  const background = colorOf(props.bgColor);
+  const background = backgroundOf(props.bgColor);
   if (background) parts.push(`background-color:${background}`);
   return parts.length ? ` style="${parts.join(';')}"` : '';
 };
@@ -74,7 +80,7 @@ function inlineHtml(items: Inline[]): string {
     if (styles.italic) out = `<em>${out}</em>`;
     if (styles.bold) out = `<strong>${out}</strong>`;
     const color = colorOf(styles.textColor);
-    const background = colorOf(styles.backgroundColor);
+    const background = backgroundOf(styles.backgroundColor);
     if (color || background) out = `<span style="${[color && `color:${color}`, background && `background-color:${background}`].filter(Boolean).join(';')}">${out}</span>`;
     return out;
   }).join('');
@@ -139,7 +145,7 @@ function blockHtml(block: Block, tables: Tables): string {
   const props = propsOf(block);
   const children = childrenOf(block);
   const inline = () => inlineHtml(contentOf(block));
-  const below = () => blocksHtml(children, tables);
+  const below = () => (children.length ? `<div class="nested">${blocksHtml(children, tables)}</div>` : '');
   switch (block.type) {
     case 'paragraph': return `<p${blockStyle(props)}>${inline() || '<br>'}</p>${below()}`;
     case 'heading': {
@@ -175,7 +181,7 @@ function listHtml(blocks: Block[], kind: string, tables: Tables): string {
     const body = mark + (inlineHtml(contentOf(block)) || '<br>') + blocksHtml(childrenOf(block), tables);
     return `<li${blockStyle(props)}>${body}</li>`;
   }).join('');
-  return `<${tag}${start}>${items}</${tag}>`;
+  return `<${tag}${kind === 'checkListItem' ? ' class="checks"' : ''}${start}>${items}</${tag}>`;
 }
 
 function blocksHtml(blocks: Block[], tables: Tables): string {
@@ -193,7 +199,7 @@ function blocksHtml(blocks: Block[], tables: Tables): string {
   return out;
 }
 
-const CSS = `*{box-sizing:border-box}html,body{margin:0;padding:0}body{width:1000px;background:#fff;color:#1f2328;font-family:"Inter","Segoe UI",sans-serif;font-size:16px;line-height:1.5}.cover{height:180px}.page{width:900px;margin:0 auto;padding:28px 0 60px}.icon{font-size:44px;line-height:1;margin-bottom:8px}h1{font-size:32px;line-height:1.2;margin:0 0 24px;font-weight:700}h2{font-size:26px;margin:28px 0 10px}h3{font-size:22px;margin:24px 0 8px}h4{font-size:19px;margin:20px 0 6px}h5{font-size:17px;margin:18px 0 6px}h6{font-size:16px;margin:16px 0 6px}p{margin:0 0 10px}ul,ol{margin:0 0 10px;padding-left:24px}li{margin:2px 0}li>ul,li>ol{margin:4px 0}blockquote{margin:0 0 10px;padding:6px 14px;border-left:3px solid #d0d4d9;color:#5c6670}hr{border:none;border-top:1px solid #e2e5e9;margin:18px 0}pre{margin:0 0 12px;padding:12px;background:#f6f7f9;border-radius:6px;overflow-x:auto}code{font-family:Consolas,"Liberation Mono",monospace;font-size:14px;background:#f1f2f4;border-radius:3px;padding:0 3px}pre code{background:none;padding:0}.check{display:inline-block;width:18px}.columns{display:flex;gap:16px;margin:0 0 10px}.column{min-width:0}.callout{border-radius:6px;padding:12px 14px;margin:0 0 12px}.callout-emoji{margin-right:6px}.callout-info{background:#eef4ff;border:1px solid #cfe0ff}.callout-success{background:#e9f7ef;border:1px solid #bfe6cf}.callout-warning{background:#fff6e5;border:1px solid #ffe1a8}.callout-danger{background:#fdecec;border:1px solid #f6c8c8}.callout-tip{background:#f3f0ff;border:1px solid #ddd2ff}.table-wrap{overflow-x:auto;margin:0 0 12px}table{border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #e2e5e9;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f1f2f4;font-weight:700}.db-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.database-title{font-weight:700;margin:0 0 8px}.toc,.image,.unknown{background:#eef0f2;border:1px solid #d8dce0;border-radius:6px;padding:10px 12px;margin:0 0 10px;color:#5c6670}.unknown-type{font-weight:700}.toggle-body{margin-top:4px}details>summary{cursor:pointer}`;
+const CSS = `*{box-sizing:border-box}html,body{margin:0;padding:0}body{width:1000px;background:#fff;color:#1f2328;font-family:"Inter","Segoe UI",sans-serif;font-size:16px;line-height:1.5}.cover{height:180px}.page{width:900px;margin:0 auto;padding:28px 0 60px}.icon{font-size:44px;line-height:1;margin-bottom:8px}h1{font-size:32px;line-height:1.2;margin:0 0 24px;font-weight:700}h2{font-size:26px;margin:28px 0 10px}h3{font-size:22px;margin:24px 0 8px}h4{font-size:19px;margin:20px 0 6px}h5{font-size:17px;margin:18px 0 6px}h6{font-size:16px;margin:16px 0 6px}p{margin:0 0 10px}ul,ol{margin:0 0 10px;padding-left:24px}li{margin:2px 0}li>ul,li>ol{margin:4px 0}blockquote{margin:0 0 10px;padding:6px 14px;border-left:3px solid #d0d4d9;color:#5c6670}hr{border:none;border-top:1px solid #e2e5e9;margin:18px 0}pre{margin:0 0 12px;padding:12px;background:#f6f7f9;border-radius:6px;overflow-x:auto}code{font-family:Consolas,"Liberation Mono",monospace;font-size:14px;background:#f1f2f4;border-radius:3px;padding:0 3px}pre code{background:none;padding:0}.check{display:inline-block;width:18px}.checks{list-style:none;padding-left:2px}.nested{padding-left:24px}.callout>.nested,blockquote>.nested,.toggle-body>.nested{padding-left:0}.columns{display:flex;gap:16px;margin:0 0 10px}.column{min-width:0}.callout{border-radius:6px;padding:12px 14px;margin:0 0 12px}.callout-emoji{margin-right:6px}.callout-info{background:#eef4ff;border:1px solid #cfe0ff}.callout-success{background:#e9f7ef;border:1px solid #bfe6cf}.callout-warning{background:#fff6e5;border:1px solid #ffe1a8}.callout-danger{background:#fdecec;border:1px solid #f6c8c8}.callout-tip{background:#f3f0ff;border:1px solid #ddd2ff}.table-wrap{overflow-x:auto;margin:0 0 12px}table{border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #e2e5e9;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f1f2f4;font-weight:700}.db-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.database-title{font-weight:700;margin:0 0 8px}.toc,.image,.unknown{background:#eef0f2;border:1px solid #d8dce0;border-radius:6px;padding:10px 12px;margin:0 0 10px;color:#5c6670}.unknown-type{font-weight:700}.toggle-body{margin-top:4px}details>summary{cursor:pointer}`;
 
 export function toHtml(page: Page): string {
   const tables = page.tables ?? new Map<string, Table>();

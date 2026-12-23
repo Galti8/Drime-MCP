@@ -77,6 +77,15 @@ test('mistakes are refused before any write', async (t) => {
   }
 });
 
+test('a made-up comment id cannot lead a write to another address', async (t) => {
+  const { call, client, writes } = await start(t);
+  await call('drime_page_write', { title: 'Komentarze', markdown: 'x' });
+  const before = writes().length;
+  const answer: any = await client.callTool({ name: 'drime_comments', arguments: { page: 'Komentarze', action: 'reopen', comment: '../../../../file-entries/delete?x=' } });
+  assert.equal(answer.isError, true);
+  assert.equal(writes().length, before);
+});
+
 test('a comment that cannot be read back is uncertain, not done', async (t) => {
   const { call, notes, pageComments, writes, trouble } = await start(t);
   const { result } = await call('drime_page_write', { title: 'Komentarze', workspace: 7, markdown: 'x' });
