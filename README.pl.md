@@ -104,7 +104,7 @@ Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/set
 
 ## Polecenia
 
-`node dist/index.js` oraz `status`, `prefs`, `history`, `doctor` (sprawdza komputer), `logout` (usuwa token). Przy problemach zacznij od `doctor`.
+`node dist/index.js` oraz `status`, `prefs`, `history`, `doctor` (sprawdza komputer i połączenie z Drime, niczego nie zmienia), `logout` (usuwa token). Przy problemach zacznij od `doctor`.
 
 ## Rozwój
 

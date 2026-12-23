@@ -104,7 +104,7 @@ To keep Claude Code away from this server's own files, add to `~/.claude/setting
 
 ## Commands
 
-`node dist/index.js` with `status`, `prefs`, `history`, `doctor` (checks this computer), `logout` (removes the token). Problems usually start to clear up with `doctor`.
+`node dist/index.js` with `status`, `prefs`, `history`, `doctor` (checks this computer and the connection to Drime, changes nothing), `logout` (removes the token). Problems usually start to clear up with `doctor`.
 
 ## Development
 
