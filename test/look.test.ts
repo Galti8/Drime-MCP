@@ -23,7 +23,7 @@ test('a page is shown as a picture, and a new layout before it is saved', { skip
   const long = await pictures('drime_page_write', { page: 'Kurs', updatedAt, dropKept: true, preview: true, markdown: Array.from({ length: 200 }, (_, i) => `Akapit ${i}`).join('\n\n') });
   assert.deepEqual([long.answer.status, long.images.length], ['preview', 3]);
   assert.match(long.answer.next, /Nothing was saved/);
-  await pictures('drime_page_write', { title: 'Nowa', markdown: 'x', preview: true });
+  await pictures('drime_page_write', { title: 'Nowa', markdown: 'x', icon: '🎬', cover: 'ocean', preview: true });
   assert.equal(writes().length, before);
   assert.equal((await call('drime_page_look', { page: 'Kurs', part: 9 })).error.code, 'BAD_INPUT');
 });

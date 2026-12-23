@@ -5,7 +5,7 @@ import { photograph } from '../local/browser.ts';
 import type { Envelope } from '../result/envelope.ts';
 import type { Call } from '../result/execute.ts';
 import { inTurn } from '../result/turns.ts';
-import { blocksOf, findPage } from './pages.ts';
+import { blocksOf, findPage, named } from './pages.ts';
 import { openTable, rowsOf, shown } from './tables.ts';
 
 type Note = Record<string, any>;
@@ -41,7 +41,7 @@ export async function draw(call: Call, note: Note, blocks: Block[], part = 1): P
       unread++;
     }
   }));
-  const html = toHtml({ title: String(note.title ?? ''), icon: note.icon ?? undefined, cover: note.cover ?? undefined, blocks, tables });
+  const html = toHtml({ title: String(note.title ?? ''), icon: named(note.icon), cover: named(note.cover), blocks, tables });
   // One browser at a time is enough for this computer.
   const { parts, total } = await inTurn('browser', () => photograph(html, { from: part - 1, count: PARTS, signal }));
   if (parts.length === 0) throw new DrimeError('BAD_INPUT', `This page has only ${total} parts`);

@@ -29,7 +29,7 @@ export const load = async ({ client, mcp }: Call, id: string): Promise<Note> => 
 export const blocksOf = (note: Note): Block[] => (typeof note.content_json === 'string' ? JSON.parse(note.content_json) : note.content_json) ?? [];
 const iconOf = (icon: string) => (icon === '' ? null : { emoji: icon });
 const coverOf = (cover: string) => (cover === '' ? null : /^https:\/\//.test(cover) ? { url: cover } : { gradient: cover });
-const named = (value: Note | null | undefined) => value?.emoji ?? value?.gradient ?? value?.color ?? value?.url ?? undefined;
+export const named = (value: Note | null | undefined) => value?.emoji ?? value?.gradient ?? value?.color ?? value?.url ?? undefined;
 
 export async function place(call: Call, workspace?: number) {
   const signal = call.mcp.mcpReq.signal;
