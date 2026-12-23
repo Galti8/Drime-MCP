@@ -67,10 +67,11 @@ test('with a limit the own tools write inside it and nowhere else', async (t) =>
   ];
   const before = writes().length;
   for (const [name, args] of jobs(0, 50)) assert.equal((await call(name, args as Record<string, unknown>)).error?.code, 'WORKSPACE_LOCKED', name);
+  add('Inny.mp4', 50, 0, 'video', 70);
   // From a free workspace into the allowed one is a change of both.
-  assert.equal((await call('drime_move', { items: [51], destination: 60 })).error?.code, 'WORKSPACE_LOCKED');
+  assert.equal((await call('drime_move', { items: [70], destination: 60 })).error?.code, 'WORKSPACE_LOCKED');
   assert.equal(writes().length, before);
-  assert.equal(entries.get(51)!.parent_id, 50);
+  assert.equal(entries.get(70)!.parent_id, 50);
   for (const [name, args] of jobs(7, 60)) {
     const answer = await call(name, args as Record<string, unknown>);
     assert.ok(['done', 'skipped'].includes(answer.status), `${name}: ${JSON.stringify(answer).slice(0, 400)}`);

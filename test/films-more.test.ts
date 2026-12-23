@@ -52,3 +52,18 @@ test('many long films are studied a little at a time and every one is shown once
   }
   assert.equal(shown.size, 20);
 });
+
+test('a film without subtitles gives the transcript that Drime made, with the corrections of people', async (t) => {
+  const { call, add, transcripts, seen } = await start(t);
+  add('Kurs', null, 0, 'folder', 30);
+  for (const id of [40, 41, 42]) add(`Film ${id}.mp4`, 30, 0, 'video', id);
+  add('Film 42.pl.srt', 30, 0, 'text', 50, srt('Z napisów'));
+  transcripts.set(40, { id: 1, status: 'completed', text: 'a b', segments: [{ start: 0, text: ' Dzień dobri. ' }, { start: 2, text: 'Koniec.' }], overrides: { 0: 'Dzień dobry.' } });
+  const { result, warnings } = await call('drime_films', { folder: 30, text: 'pl' });
+  assert.deepEqual(result.films.map((film: any) => [film.text, film.textFrom]), [['Dzień dobry. Koniec.', 'transcript made by Drime'], ['', undefined], ['Z napisów', undefined]]);
+  assert.match(warnings.join(), /may have mistakes/);
+  const asked = () => seen.filter(({ url }) => url.endsWith('/transcript')).map(({ method, url }) => [method, url.split('/').at(-2)]);
+  assert.deepEqual(asked().sort(), [['GET', '40'], ['GET', '41']]);
+  await call('drime_films', { folder: 30 });
+  assert.equal(asked().length, 2);
+});

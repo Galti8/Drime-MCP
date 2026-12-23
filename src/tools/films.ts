@@ -25,7 +25,7 @@ export function registerFilms(server: McpServer, client: DrimeClient): void {
       title: 'Films of a Drime folder with their subtitles',
       description:
         'All films in a folder and its subfolders: length, whether it is vertical, when the film was made and uploaded, linked subtitles, and the .srt/.vtt files that belong to it (matched by name, wherever they are below the folder) with their mistakes. "notMeasured" names what Drime does not know yet about a new film. ' +
-        'With text it also gives what is said in each film, when the user wants to know what the films are about.',
+        'With text it also gives what is said in each film (from its subtitles, or from Drime\'s own transcript), when the user wants to know what the films are about.',
       inputSchema: z.object({ folder: ref.describe('Path like "/Courses/Welding" or id'), text: language.optional().describe('Language of the wanted text, like pl'), offset, workspace }),
       annotations: READ,
     },

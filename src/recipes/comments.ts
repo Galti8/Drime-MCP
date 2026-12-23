@@ -55,10 +55,12 @@ async function listComments(call: Call, note: Note, offset = 0): Promise<Envelop
   const blocks = blocksOf(note);
   const byId = new Map(comments.map((comment) => [comment.id, comment]));
   const orphan = (comment: Comment) => Boolean(comment.parent_comment_id && !byId.has(comment.parent_comment_id));
+  // Answers to answers belong to the same thread.
+  const below = (id: string): Comment[] => comments.filter((reply) => reply.parent_comment_id === id).flatMap((reply) => [reply, ...below(reply.id)]);
   const threads = comments.filter((comment) => !comment.parent_comment_id || orphan(comment)).map((comment) => ({
     ...shown(comment, blocks),
     ...(orphan(comment) ? { replyToResolved: true } : {}),
-    replies: comments.filter((reply) => reply.parent_comment_id === comment.id).map((reply) => shown(reply, blocks)),
+    replies: below(comment.id).map((reply) => shown(reply, blocks)),
   }));
   const items = threads.slice(offset, offset + Math.max(1, fitItems(threads.slice(offset)).items.length));
   const end = offset + items.length;

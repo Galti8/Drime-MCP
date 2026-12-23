@@ -46,6 +46,10 @@ test('comments can be added, replied to, resolved and reopened, each checked by 
   assert.equal(replied.status, 'done', JSON.stringify(replied));
   assert.equal(pageComments.get(noteId).find((one) => one.id === replied.result.id).parent_comment_id, 'c1');
 
+  await call('drime_comments', { page: noteId, action: 'reply', comment: replied.result.id, text: 'głębiej', workspace: 7 });
+  const { threads } = (await call('drime_comments', { page: noteId, workspace: 7 })).result;
+  assert.deepEqual(threads.find((one: any) => one.id === 'c1').replies.map((one: any) => one.text), ['odpowiedź', 'głębiej']);
+
   const resolved = await call('drime_comments', { page: noteId, action: 'resolve', comment: 'c1', workspace: 7 });
   assert.equal(resolved.status, 'done', JSON.stringify(resolved));
   assert.equal(pageComments.get(noteId).find((one) => one.id === 'c1').is_resolved, true);

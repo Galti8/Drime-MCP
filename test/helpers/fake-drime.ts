@@ -39,6 +39,7 @@ export async function fakeDrime(t: TestContext) {
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
   const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean; badWorkspaces?: boolean; readBackFails?: boolean } = {};
+  const transcripts = new Map<number, object>();
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -292,6 +293,8 @@ export async function fakeDrime(t: TestContext) {
       if (route === '/s3/multipart/abort') return ok;
       const entry = entries.get(id);
       if (!entry) return missing;
+      const transcript = route.match(/^\/file-entries\/(\d+)\/transcript$/);
+      if (transcript) return { json: { transcript: transcripts.get(Number(transcript[1])) ?? null, status: 'success' } };
       const subtitles = route.match(/\/subtitles\/?(\d*)$/);
       if (subtitles) {
         const list = tracks.get(id) ?? [];
@@ -337,5 +340,5 @@ export async function fakeDrime(t: TestContext) {
     }
     return act();
   });
-  return { ...mock, add, entries, tags, comments, pageComments, notes, tracks, tables, deleted, links, workspaces, trouble };
+  return { ...mock, add, entries, tags, comments, pageComments, notes, tracks, transcripts, tables, deleted, links, workspaces, trouble };
 }
