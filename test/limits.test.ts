@@ -57,7 +57,7 @@ test('with a limit the own tools write inside it and nowhere else', async (t) =>
     ['drime_copy', { items: [top + 2], destination: top }],
     ['drime_subtitles', { folder: top }],
     ['drime_link', { action: 'create', item: top + 1 }],
-    ['drime_page_write', { page: `Strona ${space}`, edits: [{ find: 'x', replace: 'y' }], workspace: space }],
+    ['drime_page_write', { page: `Strona ${space}`, edits: [{ old: 'x', new: 'y' }], workspace: space }],
     ['drime_page_write', { title: 'Nowa', markdown: 'x', workspace: space }],
     ['drime_page_copy', { page: `Strona ${space}`, title: 'Kopia', workspace: space }],
     ['drime_table_write', { table: `T${space}`, workspace: space, add: [{ Film: 'B' }] }],

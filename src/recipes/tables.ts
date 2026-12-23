@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../config/atomic.ts';
 import { dirs } from '../config/dirs.ts';
+import { allowWrite } from '../config/prefs.ts';
 import { fitItems } from '../format/shape.ts';
 import { DrimeError } from '../http/errors.ts';
 import { gridWidths } from '../pages/widths.ts';
@@ -34,11 +35,13 @@ const COLORS = ['blurple', 'yellow', 'green', 'blue', 'red', 'orange', 'purple',
 const BASE = '/v1/note-databases';
 const tidy = (text: unknown) => fold(String(text ?? '')).replace(/\s+/g, ' ').trim();
 
-const request = ({ client, mcp }: Call, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: Item, query?: Item) =>
-  client.request({ method, path: `${BASE}${path}`, body, query, idempotent: method !== 'POST', signal: mcp.mcpReq.signal }) as Promise<Item>;
+const request = ({ client, mcp }: Call, path: string, query?: Item) => client.request({ path: `${BASE}${path}`, query, signal: mcp.mcpReq.signal }) as Promise<Item>;
+/** Every write to a table; `path` goes on after its id. */
+const change = ({ client, mcp }: Call, table: Pick<Table, 'id' | 'workspaceId'>, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Item) =>
+  client.request({ method, path: `${BASE}/${table.id}${path}`, body, into: [table.workspaceId], idempotent: method !== 'POST', signal: mcp.mcpReq.signal }) as Promise<Item>;
 
-async function openTable(call: Call, id: string): Promise<Table> {
-  const { database, fields, views } = await request(call, 'GET', `/${id}`);
+export async function openTable(call: Call, id: string): Promise<Table> {
+  const { database, fields, views } = await request(call, `/${id}`);
   return { id, title: database!.title, noteId: database!.note_id ?? null, workspaceId: database!.workspace_id ?? 0, fields: (fields as Item[]).filter((field) => !field.deleted_at).sort((a, b) => a.position - b.position), views: views ?? [] };
 }
 
@@ -65,7 +68,7 @@ async function findTable(call: Call, wanted: string, workspace?: number): Promis
   const byId = id && (await openTable(call, id).catch(missing));
   if (byId) return byId;
   const where = await place(call, workspace);
-  const { databases } = (await request(call, 'GET', '', undefined, { workspaceId: where.id })) as { databases: Item[] };
+  const { databases } = (await request(call, '', { workspaceId: where.id })) as { databases: Item[] };
   let found = databases.filter(({ title }) => tidy(title) === tidy(wanted));
   const titled = found;
   found = await onTheirPages(call, titled);
@@ -85,7 +88,7 @@ async function findTable(call: Call, wanted: string, workspace?: number): Promis
 const optionsOf = (field: Item): Item[] => field.config?.options ?? [];
 const nameOf = (field: Item, value: unknown) => optionsOf(field).find(({ id }) => id === value)?.name ?? value;
 
-function shown(field: Item, value: unknown): unknown {
+export function shown(field: Item, value: unknown): unknown {
   if (field.type === 'checkbox') return value === true || value === 1 || value === '1' || value === 'true';
   if (value === undefined || value === null || value === '') return null;
   if (field.type === 'select') return nameOf(field, value);
@@ -96,7 +99,7 @@ function shown(field: Item, value: unknown): unknown {
 }
 const readable = (table: Table, row: Item) => Object.fromEntries(table.fields.map((field) => [field.name, shown(field, row.values?.[field.id])]));
 const titleField = (table: Table) => table.fields.find(({ is_primary }) => is_primary) ?? table.fields[0]!;
-const rowsOf = async (call: Call, table: Table): Promise<Item[]> => ((await request(call, 'GET', `/${table.id}/rows`)) as { rows: Item[] }).rows;
+export const rowsOf = async (call: Call, table: Table): Promise<Item[]> => ((await request(call, `/${table.id}/rows`)) as { rows: Item[] }).rows;
 
 export async function readTable(call: Call, wanted: string, workspace?: number, offset = 0): Promise<Envelope> {
   const table = await findTable(call, wanted, workspace);
@@ -194,9 +197,9 @@ export interface TableInput {
   workspace?: number;
 }
 
-async function addColumn(call: Call, tableId: string, { name, type, options }: Column): Promise<string | undefined> {
+async function addColumn(call: Call, table: Pick<Table, 'id' | 'workspaceId'>, { name, type, options }: Column): Promise<string | undefined> {
   const config = options && { options: options.map((option, index) => ({ id: `opt_${randomUUID().slice(0, 8)}`, name: option, color: COLORS[index % COLORS.length] })) };
-  return (await request(call, 'POST', `/${tableId}/fields`, { name, type, ...(config ? { config } : {}) })).field?.id;
+  return (await change(call, table, 'POST', '/fields', { name, type, ...(config ? { config } : {}) })).field?.id;
 }
 
 /** How the last write to a table is taken back: raw values by row and column id. */
@@ -242,11 +245,14 @@ async function createTable(call: Call, { title, page, columns }: NewTable, progr
   if (new Set(columns.map(({ name }) => tidy(name))).size < columns.length) throw new DrimeError('BAD_INPUT', 'Two columns have the same name');
   const note = await findPage(call, page, workspace);
   editable(note);
+  allowWrite([note.workspace_id ?? 0]);
   progress.wrote = true;
-  const { database, fields, views } = await request(call, 'POST', '', { title, workspaceId: note.workspace_id ?? 0, note_id: note.id });
+  const workspaceId = note.workspace_id ?? 0;
+  const { database, fields, views } = (await call.client.request({ method: 'POST', path: BASE, body: { title, workspaceId, note_id: note.id }, into: [workspaceId], signal: call.mcp.mcpReq.signal })) as Item;
+  const made = { id: database.id as string, workspaceId };
   try {
-    await request(call, 'PUT', `/${database.id}/fields/${fields[0].id}`, { name: first.name });
-    for (const column of rest) await addColumn(call, database.id, column);
+    await change(call, made, 'PUT', `/fields/${fields[0].id}`, { name: first.name });
+    for (const column of rest) await addColumn(call, made, column);
     const block = { type: 'inlineDatabase', props: { databaseId: database.id, linked: true, defaultViewId: views[0].id, kind: '', showTitle: true } };
     // Making the table took several requests; somebody may have changed the page meanwhile.
     const now = await load(call, note.id);
@@ -255,7 +261,7 @@ async function createTable(call: Call, { title, page, columns }: NewTable, progr
     if (!placed || placed.checks.some(({ ok }) => !ok)) throw new DrimeError('UNCERTAIN', `The table "${title}" exists, but the page could not be checked, or does not show it`);
   } catch (error) {
     // Half a table is of no use, and it is seconds old. When the page may show it already, it stays.
-    if (error instanceof DrimeError && error.code !== 'UNCERTAIN') await call.client.request({ method: 'DELETE', path: `${BASE}/${database.id}`, idempotent: true }).catch(() => undefined);
+    if (error instanceof DrimeError && error.code !== 'UNCERTAIN') await call.client.request({ method: 'DELETE', path: `${BASE}/${database.id}`, into: [workspaceId], idempotent: true }).catch(() => undefined);
     throw error;
   }
   return openTable(call, database.id);
@@ -272,7 +278,7 @@ async function fitColumns(call: Call, table: Table, rows: Item[]): Promise<void>
   // Read again: the PUT replaces the whole config, and a person may have set a filter meanwhile.
   const fresh = await openTable(call, table.id).catch(harmless);
   for (const view of narrow(fresh?.views ?? [])) {
-    await request(call, 'PUT', `/${table.id}/views/${view.id}`, { config: { ...view.config, column_widths: { ...wanted, ...view.config?.column_widths } } }).catch(harmless);
+    await change(call, table, 'PUT', `/views/${view.id}`, { config: { ...view.config, column_widths: { ...wanted, ...view.config?.column_widths } } }).catch(harmless);
   }
 }
 
@@ -297,6 +303,7 @@ async function undoNow(call: Call, { table: wanted, create, columns, update, add
   if (wanted === undefined || create || columns || update || add || onlyMissing) throw new DrimeError('BAD_INPUT', 'undo goes alone with table. Nothing was changed');
   let table = await findTable(call, wanted, workspace);
   progress.name = table.title;
+  allowWrite([table.workspaceId]);
   const file = savedAt(table.id);
   if (!existsSync(file)) throw new DrimeError('NOT_FOUND', `No earlier state is saved here for "${table.title}". Nothing was changed`);
   const last = JSON.parse(readFileSync(file, 'utf8')) as Undo;
@@ -344,9 +351,9 @@ async function undoNow(call: Call, { table: wanted, create, columns, update, add
   let error: DrimeError | undefined;
   progress.wrote = true;
   try {
-    for (const { id, values } of back) await request(call, 'PUT', `/${table.id}/rows/${id}`, { values });
-    for (const id of remove) await request(call, 'DELETE', `/${table.id}/rows/${id}`);
-    for (const { id, from } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: from });
+    for (const { id, values } of back) await change(call, table, 'PUT', `/rows/${id}`, { values });
+    for (const id of remove) await change(call, table, 'DELETE', `/rows/${id}`);
+    for (const { id, from } of renames) await change(call, table, 'PUT', `/fields/${id}`, { name: from });
   } catch (problem) {
     if (!(problem instanceof DrimeError)) throw problem;
     error = problem;
@@ -397,6 +404,7 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   }
   let table = create ? await createTable(call, create, progress, workspace) : await findTable(call, wanted!, workspace);
   progress.name = table.title;
+  allowWrite([table.workspaceId]);
   if (create) writeFileAtomic(savedAt(table.id), JSON.stringify({ created: true, cells: [], added: [], renames: [], columns: [] } satisfies Undo));
   const rows = create ? [] : await rowsOf(call, table);
   const alreadyThere: string[] = [];
@@ -448,8 +456,8 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     if (undo.renames.length + (columns.add?.length ?? 0) > 0) save(), (saved = true);
     progress.wrote = true;
     try {
-      for (const { id, to } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: to }), renamed++;
-      for (const column of columns.add ?? []) undo.columns.push({ id: await addColumn(call, table.id, column), name: column.name });
+      for (const { id, to } of renames) await change(call, table, 'PUT', `/fields/${id}`, { name: to }), renamed++;
+      for (const column of columns.add ?? []) undo.columns.push({ id: await addColumn(call, table, column), name: column.name });
     } catch (problem) {
       if (!(problem instanceof DrimeError)) throw problem;
       error = problem;
@@ -478,10 +486,10 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   if (changes.length + fresh.length > 0) progress.wrote = true;
   try {
     for (const { row, values } of changes) {
-      await request(call, 'PUT', `/${table.id}/rows/${row.id}`, { values });
+      await change(call, table, 'PUT', `/rows/${row.id}`, { values });
       expected.push({ id: row.id, values });
     }
-    for (const values of fresh) expected.push({ id: (await request(call, 'POST', `/${table.id}/rows`, { values })).row.id, values });
+    for (const values of fresh) expected.push({ id: (await change(call, table, 'POST', '/rows', { values })).row.id, values });
   } catch (problem) {
     if (!(problem instanceof DrimeError)) throw problem;
     error = problem;
