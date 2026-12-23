@@ -29,6 +29,8 @@ export const load = async ({ client, mcp }: Call, id: string): Promise<Note> => 
 export const blocksOf = (note: Note): Block[] => (typeof note.content_json === 'string' ? JSON.parse(note.content_json) : note.content_json) ?? [];
 const iconOf = (icon: string) => (icon === '' ? null : { emoji: icon });
 const coverOf = (cover: string) => (cover === '' ? null : /^https:\/\//.test(cover) ? { url: cover } : { gradient: cover });
+/** For answers: the address of an uploaded picture is signed, so it opens for everybody who has it. */
+const seen = (value: Note | null | undefined) => (/[?&]signature=/.test(named(value) ?? '') ? 'own picture' : named(value));
 export const named = (value: Note | null | undefined) => value?.emoji ?? value?.gradient ?? value?.color ?? value?.url ?? undefined;
 
 export async function place(call: Call, workspace?: number) {
@@ -53,7 +55,7 @@ export async function findPage(call: Call, wanted: string, workspace?: number): 
 
 async function about(call: Call, note: Note) {
   return {
-    title: note.title, id: note.id, link: linkTo(note.id), icon: named(note.icon), cover: named(note.cover),
+    title: note.title, id: note.id, link: linkTo(note.id), icon: seen(note.icon), cover: seen(note.cover),
     workspace: await workspaceName(call.client, note.workspace_id ?? 0, call.mcp.mcpReq.signal), updatedAt: note.updated_at,
   };
 }

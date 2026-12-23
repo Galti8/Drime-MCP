@@ -91,3 +91,7 @@ test('a page converted with fromMarkdown keeps callouts, columns, toggle, table 
   assert.ok(html.includes('>A</th>'));
   assert.ok(html.includes('>2</td>'));
 });
+
+test('an uploaded icon is drawn as a box, not as its address', () => {
+  assert.ok(!toHtml({ title: 'T', icon: '/api/v1/branding-media/1?signature=abc', blocks: [] }).includes('signature'));
+});
