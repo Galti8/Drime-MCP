@@ -138,7 +138,10 @@ export async function put(call: Call, note: Note, body: Note): Promise<{ now: No
     if (!unclear || checks.every(({ ok }) => ok)) break;
     const untouched = now.updated_at === note.updated_at;
     if (untouched && attempt < 3) {
-      await delay(1000 * attempt, undefined, { signal: call.mcp.mcpReq.signal });
+      await delay(1000 * attempt, undefined, { signal: call.mcp.mcpReq.signal }).catch((cancelled) => {
+        forget();
+        throw cancelled;
+      });
       continue;
     }
     forget();

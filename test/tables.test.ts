@@ -167,3 +167,37 @@ test('onlyMissing adds only rows whose names are not there yet', async (t) => {
   ]) assert.equal((await call('drime_table_write', input)).error.code, 'BAD_INPUT');
   assert.equal(writes().length, quiet);
 });
+
+test('a change that Drime made but answered with an error is found, and undo takes back that one', async (t) => {
+  const { call, trouble, stored } = await table(t, [{ name: 'Opis', type: 'text' }, { name: 'YT', type: 'checkbox' }], [{ Film: 'A', Opis: 'v0' }]);
+  await call('drime_table_write', { table: 'T', update: [{ row: 'A', set: { Opis: 'v1' } }] });
+  // Every attempt works and is answered with an error.
+  const always = () => { trouble.next = 'after'; trouble.personAfterError = () => { trouble.next = 'after'; }; };
+  const calm = () => { delete trouble.next; delete trouble.personAfterError; };
+  always();
+  const ticked = await call('drime_table_write', { table: 'T', update: [{ row: 'A', set: { YT: true } }] });
+  calm();
+  assert.equal(ticked.status, 'done', JSON.stringify(ticked));
+  assert.equal((await call('drime_table_write', undo)).status, 'done');
+  assert.deepEqual(await read(call), [{ Film: 'A', Opis: 'v1', YT: false }]);
+
+  trouble.next = 'after';
+  assert.equal((await call('drime_table_write', { table: 'T', add: [{ Film: 'B' }] })).status, 'done');
+  const undone = await call('drime_table_write', undo);
+  assert.deepEqual([undone.status, undone.result.removed, stored.rows.length], ['done', 1, 1]);
+
+  // Never made: the state before stays.
+  await call('drime_table_write', { table: 'T', update: [{ row: 'A', set: { Opis: 'v2' } }] });
+  trouble.next = 'before';
+  const lost = await call('drime_table_write', { table: 'T', add: [{ Film: 'B' }] });
+  assert.equal(lost.status, 'failed');
+  assert.doesNotMatch(lost.next, /undo/);
+  assert.equal((await call('drime_table_write', undo)).status, 'done');
+  assert.deepEqual(await read(call), [{ Film: 'A', Opis: 'v1', YT: false }]);
+
+  trouble.next = 'after';
+  const column = await call('drime_table_write', { table: 'T', columns: { add: [{ name: 'Link', type: 'text' }] }, add: [{ Film: 'C', Link: 'x' }] });
+  assert.equal(column.status, 'done', JSON.stringify(column));
+  assert.match((await call('drime_table_write', undo)).warnings.join(), /"Link"/);
+  assert.equal(stored.rows.length, 1);
+});

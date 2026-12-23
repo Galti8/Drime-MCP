@@ -212,6 +212,8 @@ interface Undo {
 }
 const savedAt = (id: string) => path.join(dirs().state, 'tables', `${id}.json`);
 const text = (value: unknown) => JSON.stringify(typeof value === 'number' ? String(value) : (value ?? null));
+/** A clear no: nothing was changed by that request. After any other error it may have worked. */
+const refused = (error: unknown) => error instanceof DrimeError && error.code !== 'UNCERTAIN' && error.code !== 'SERVER_ERROR';
 const empty = (value: unknown) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && value.length === 0);
 
 /** A column as it will be, to check values before it exists. */
@@ -434,15 +436,20 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   const save = () => file && writeFileAtomic(file, JSON.stringify(undo));
   let renamed = 0;
   let saved = false;
-  // shortcut: a row whose POST got no answer has no id, so undo leaves it; match it by values if that ever happens.
-  const keep = (problem: unknown) => {
+  // `seen` means that the table was read after the error, so what is not counted did not happen.
+  // shortcut: a row that was on its way when the call was cancelled has no id, so undo leaves it.
+  const keep = (problem: unknown, seen = false) => {
     if (!saved || !file) return;
     undo.added = progress.rows.slice(update.length);
-    // A definite refusal of the very first request changed nothing, so the former state still stands.
-    const nothing = problem instanceof DrimeError && problem.code !== 'UNCERTAIN' && progress.rows.length === 0 && renamed === 0 && undo.columns.length === 0;
-    if (!nothing) return save();
+    const nothing = progress.rows.length === 0 && renamed === 0 && undo.columns.length === 0;
+    if (nothing && (seen || refused(problem))) {
+      saved = false;
+      return former === undefined ? rmSync(file, { force: true }) : writeFileAtomic(file, former);
+    }
+    if (undo.cells.length + undo.added.length + undo.renames.length + undo.columns.length > 0) return save();
+    // Something may have been added that nobody knows the id of. An older state would take back the wrong change.
     saved = false;
-    return former === undefined ? rmSync(file, { force: true }) : writeFileAtomic(file, former);
+    return rmSync(file, { force: true });
   };
   progress.keep = keep;
   let error: DrimeError | undefined;
@@ -455,6 +462,7 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     undo.renames = renames.map(({ id, to }) => ({ id, from: table.fields.find((field) => field.id === id)!.name, to })).filter(({ from, to }) => from !== to);
     if (undo.renames.length + (columns.add?.length ?? 0) > 0) save(), (saved = true);
     progress.wrote = true;
+    const oldFields = new Set(table.fields.map(({ id }) => id));
     try {
       for (const { id, to } of renames) await change(call, table, 'PUT', `/fields/${id}`, { name: to }), renamed++;
       for (const column of columns.add ?? []) undo.columns.push({ id: await addColumn(call, table, column), name: column.name });
@@ -465,6 +473,15 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     table = await openTable(call, table.id).catch((problem) => {
       throw problem instanceof DrimeError ? new DrimeError('UNCERTAIN', `The columns may be changed, but the table could not be read again: ${problem.message}. No row was changed`) : problem;
     });
+    if (error) {
+      // What really happened, also where Drime's answer was unclear.
+      renamed = undo.renames.filter(({ id, to }) => table.fields.some((field) => field.id === id && field.name === to)).length;
+      for (const { name } of (columns.add ?? []).slice(undo.columns.length)) {
+        const made = table.fields.find((field) => tidy(field.name) === tidy(name) && !oldFields.has(field.id));
+        if (made) undo.columns.push({ id: made.id, name });
+      }
+      if (renamed === undo.renames.length && undo.columns.length === (columns.add?.length ?? 0)) error = undefined;
+    }
     // Without its columns the rows make no sense.
     if (error) [update, add] = [[], []];
   }
@@ -494,19 +511,30 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     if (!(problem instanceof DrimeError)) throw problem;
     error = problem;
   }
-  keep(error);
-  progress.keep = undefined;
-  const done = [...(newColumns.length ? [`${ready.length} of ${newColumns.length} columns`] : []), `${expected.length} of ${asked} rows`].join(' and ');
   let now: Item[] | undefined;
   try {
     now = await rowsOf(call, table);
   } catch (problem) {
     if (!(problem instanceof DrimeError)) throw problem;
   }
+  const holds = (row: Item, values: Item) => Object.entries(values).every(([field, value]) => text(row.values?.[field]) === text(value));
+  if (error && !skipped && now && !refused(error)) {
+    // The request that got no clear answer may have worked.
+    const at = expected.length;
+    const known = new Set([...rows, ...expected].map(({ id }) => id));
+    const values = changes[at]?.values ?? fresh[at - changes.length]!;
+    const found = changes[at] ? now.filter(({ id }) => id === changes[at]!.row.id) : now.filter(({ id }) => !known.has(id));
+    const fitting = found.filter((row) => holds(row, values));
+    if (fitting.length === 1) expected.push({ id: fitting[0]!.id, values });
+    if (expected.length === asked) error = undefined;
+  }
+  keep(error, now !== undefined);
+  progress.keep = undefined;
+  const done = [...(newColumns.length ? [`${ready.length} of ${newColumns.length} columns`] : []), `${expected.length} of ${asked} rows`].join(' and ');
   if (now && (expected.length > 0 || create || ready.length > 0)) await fitColumns(call, table, now);
   const good = now && expected.filter(({ id, values }) => {
     const row = now.find((one) => one.id === id);
-    return row && Object.entries(values).every(([field, value]) => text(row.values?.[field]) === text(value));
+    return row && holds(row, values);
   }).length;
   const checks: Check[] = [...(newColumns.length ? [{ check: `${ready.length} of ${newColumns.length} new column names are in the table`, ok: ready.length === newColumns.length }] : []), { check: `${good ?? 0} of ${asked} rows read back with the new values`, ok: good === asked }];
   const passed = now ? checks.every(({ ok }) => ok) : null;
