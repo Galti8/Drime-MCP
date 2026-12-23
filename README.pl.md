@@ -56,6 +56,7 @@ Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozosta�
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | strony razem z wyglądem jako Markdown: ramki, kolumny, tabele, kolory, ikona, okładka; cofanie; kopiowanie między workspace'ami. Stan strony sprzed ostatniej zmiany zostaje na Twoim komputerze w `state/pages` |
 | `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
 | `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze i tabele. Bez cofania; odpowiedź podaje poprzednie wartości |
+| `drime_comments` | komentarze na stronach: wątki z odpowiedziami, dodawanie, odpowiadanie, rozwiązywanie i otwieranie; każdy zapis jest sprawdzany odczytem |
 | `drime_skill` | **Drime Skills**, Twoje własne czynności: raz tłumaczysz, jak coś robić, agent to zapisuje, a potem wystarczy nazwa |
 | `drime_workflow` | **Drime workflow**: etapy, które ruszają same po określonej pracy, np. „po dodaniu filmów w workspace X sprawdź ich podsumowanie”. Opis niżej |
 | `drime_prefs`, `drime_history` | Twoje ustawienia; zmiany zrobione przez serwer w ostatnich 30 dniach |
