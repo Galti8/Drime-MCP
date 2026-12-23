@@ -5,7 +5,7 @@ import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import type { Check } from '../registry/types.ts';
 import type { Envelope } from '../result/envelope.ts';
-import type { Call, Reply } from '../result/execute.ts';
+import { approve, type Call, type Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
 import { filesBelow, getEntry, resolve, resolveFolder, type Entry, type Found, type Placed, type Ref } from './path.ts';
@@ -163,12 +163,28 @@ export interface FilmsInput {
   folder: Ref;
   workspace?: number;
   text?: string;
+  /** Also read the transcripts that Drime made; only after a yes of the user. */
+  transcripts?: boolean;
+  confirm?: boolean;
   offset?: number;
 }
 
-export async function showFilms({ client, mcp }: Call, { folder, workspace, text, offset = 0 }: FilmsInput): Promise<Envelope> {
+/** Folders whose transcripts the user allowed in this session, so that the next part of a long list does not ask again. */
+const allowed = new Set<string>();
+
+export async function showFilms(call: Call, { folder, workspace, text, transcripts, confirm, offset = 0 }: FilmsInput): Promise<Reply> {
+  const { client, mcp } = call;
   const { signal } = mcp.mcpReq;
+  if (transcripts && !text) throw new DrimeError('BAD_INPUT', 'transcripts needs text, the language');
   const top = await resolveFolder(client, folder, workspace, signal);
+  if (transcripts) {
+    const place = `${top.workspaceId}/${top.id}`;
+    if (!allowed.has(place)) {
+      const answer = await approve(call, 'drime_films transcripts', 'Read the transcripts that Drime made from the sound of films without subtitles?', [`Folder "${top.entry?.name ?? 'main folder'}" in ${await workspaceName(client, top.workspaceId, signal)}`], place, confirm);
+      if (answer) return answer;
+      allowed.add(place);
+    }
+  }
   const { films, subtitles, cut } = await collect(client, top, signal);
   const { files, withoutFilm } = match(films, subtitles);
   const part = films.slice(offset, offset + PER_CALL);
@@ -180,7 +196,7 @@ export async function showFilms({ client, mcp }: Call, { folder, workspace, text
     const batch = part.slice(start, start + PARALLEL);
     await each(batch, async (placed) => {
       const film = await study(client, placed, files.get(placed) ?? [], signal);
-      if (text && !speechOf(film, text)) {
+      if (text && transcripts && !speechOf(film, text)) {
         const transcript = await transcriptOf(client, placed.entry.id, signal);
         film.transcript = transcript ?? undefined;
         film.transcriptUnread = transcript === null;
@@ -196,6 +212,7 @@ export async function showFilms({ client, mcp }: Call, { folder, workspace, text
     shown = rows.length;
   }
   const end = offset + shown;
+  const silent = text && !transcripts ? rows.slice(0, shown).filter((row) => 'text' in row && !row.text).length : 0;
   const unmeasured = rows.slice(0, shown).filter(({ notMeasured }) => notMeasured).length;
   const warnings = [
     ...(unmeasured ? [`Drime has not measured ${unmeasured} of these films, as is usual soon after an upload; see "notMeasured". Without "duration" nothing checked whether subtitles are longer than the film. "vertical" comes from the name and folder there, and a film without it may still be vertical.`] : []),
@@ -213,6 +230,7 @@ export async function showFilms({ client, mcp }: Call, { folder, workspace, text
     warnings: warnings.length ? warnings : undefined,
     next: [
       ...(end < films.length ? [`There are more films: call again with offset ${end}.`] : []),
+      ...(silent ? [`${silent} of these films have no subtitles in this language, so what is said in them is not known. Drime may have its own transcripts of them: ask the user whether to use those, and only after a yes call again with transcripts: true.`] : []),
       ...(unmeasured ? ['Before you count vertical films or write lengths down, compare the films with "notMeasured" with their names, and tell the user which lengths are missing.'] : []),
     ].join(' ') || undefined,
   };

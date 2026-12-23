@@ -169,3 +169,4 @@
 - `writeWorkspaces` pilnuje klient HTTP: zapis bez podanego workspace'u (`into`) jest odrzucany, więc zapomniane miejsce kończy się odmową. Test przechodzi po wszystkich operacjach rejestru.
 - Podgląd rysuje własny HTML, nie aplikację Drime (ta wymaga logowania w przeglądarce). Wymiary zmierzone na zrzucie ekranu użytkownika. Chrome omija proxy dla adresów tego komputera, stąd `--proxy-bypass-list=<-loopback>`; z podmienionym `USERPROFILE` zawiesza się na Windows.
 - Transkrypcja (z kodu aplikacji, na wypełnionej nie sprawdzona): `{status, text, segments: [{start, text, speaker_id}], overrides: {nr: tekst}}`.
+- Decyzja użytkownika: transkrypcje Drime tylko za jego zgodą. `drime_films` czyta je dopiero z `transcripts: true` i po potwierdzeniu; zgoda obowiązuje dla folderu do końca sesji.

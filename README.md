@@ -55,7 +55,7 @@ When a file is not in your default workspace, the agent asks before it looks in 
 | `drime_link` | public links with password, end date, download switch |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | pages with their layout as Markdown: boxes, columns, tables, colours, icon, cover; undo; copying between workspaces. The state before the last change of each page is kept on your computer in `state/pages` |
 | `drime_page_look` | a picture of a page, so that the agent sees its layout too; `preview` in `drime_page_write` shows a new layout before it is saved. Drawn on your computer by Chrome, Edge or Chromium, hidden, without network and without your login. Close to the Drime app (light theme), not identical |
-| `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them (from subtitles, or from Drime's own transcript) and mistakes in their subtitles; links .srt/.vtt files to the right films |
+| `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them (from subtitles; from Drime's own transcripts only after your yes) and mistakes in their subtitles; links .srt/.vtt files to the right films |
 | `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows (also only the missing ones), add columns, create. `undo` takes back the last write, and refuses when somebody changed the same cells since |
 | `drime_comments` | comments on pages: read as threads with replies, add, reply, resolve, reopen; every write is checked by reading back |
 | `drime_skill` | **Drime Skills**, your own ways of doing jobs: explain once, let the agent save it, then call it by its name |

@@ -59,22 +59,31 @@ test('a film without subtitles gives the transcript that Drime made, with the co
   for (const id of [40, 41, 42]) add(`Film ${id}.mp4`, 30, 0, 'video', id);
   add('Film 42.pl.srt', 30, 0, 'text', 50, srt('Z napisów'));
   transcripts.set(40, { id: 1, status: 'completed', text: 'a b', segments: [{ start: 0, text: ' Dzień dobri. ' }, { start: 2, text: 'Koniec.' }], overrides: { 0: 'Dzień dobry.' } });
-  const { result, warnings } = await call('drime_films', { folder: 30, text: 'pl' });
+  const asked = () => seen.filter(({ url }) => url.endsWith('/transcript')).map(({ method, url }) => [method, url.split('/').at(-2)]);
+  // Never without a yes, and the first call with transcripts only asks.
+  const without = await call('drime_films', { folder: 30, text: 'pl' });
+  assert.deepEqual(without.result.films.map((film: any) => film.text), ['', '', 'Z napisów']);
+  assert.match(without.next, /^2 of these films .*ask the user/);
+  assert.equal((await call('drime_films', { folder: 30, text: 'pl', transcripts: true })).status, 'preview');
+  assert.deepEqual(asked(), []);
+  const { result, warnings } = await call('drime_films', { folder: 30, text: 'pl', transcripts: true, confirm: true });
   assert.deepEqual(result.films.map((film: any) => [film.text, film.textFrom]), [['Dzień dobry. Koniec.', 'transcript made by Drime'], ['', undefined], ['Z napisów', undefined]]);
   assert.match(warnings.join(), /may have mistakes/);
-  const asked = () => seen.filter(({ url }) => url.endsWith('/transcript')).map(({ method, url }) => [method, url.split('/').at(-2)]);
   assert.deepEqual(asked().sort(), [['GET', '40'], ['GET', '41']]);
   await call('drime_films', { folder: 30 });
   assert.equal(asked().length, 2);
+  // The yes holds for this folder, also for the next part of the list.
+  assert.equal((await call('drime_films', { folder: 30, text: 'pl', transcripts: true })).status, 'done');
 });
 
 test('a transcript that Drime fails to give is not shown as silence', async (t) => {
   const { call, add, trouble } = await start(t);
-  add('Kurs', null, 0, 'folder', 30);
-  add('Film.mp4', 30, 0, 'video', 40);
+  add('Kurs', null, 0, 'folder', 31);
+  add('Film.mp4', 31, 0, 'video', 40);
   // Subtitles can be read here, only the transcript cannot.
   Object.assign(trouble, { filmUnread: 40, readBackFails: true });
-  const { result, warnings } = await call('drime_films', { folder: 30, text: 'pl' });
+  await call('drime_films', { folder: 31, text: 'pl', transcripts: true });
+  const { result, warnings } = await call('drime_films', { folder: 31, text: 'pl', transcripts: true, confirm: true });
   assert.deepEqual([result.films[0].text, result.films[0].textUnknown], [undefined, true]);
   assert.match(warnings.join(), /Do not say that nothing is said/);
 });

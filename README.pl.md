@@ -55,7 +55,7 @@ Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozosta�
 | `drime_link` | linki publiczne z hasłem, datą końca i blokadą pobierania |
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | strony razem z wyglądem jako Markdown: ramki, kolumny, tabele, kolory, ikona, okładka; cofanie; kopiowanie między workspace'ami. Stan strony sprzed ostatniej zmiany zostaje na Twoim komputerze w `state/pages` |
 | `drime_page_look` | obraz strony, żeby agent widział też jej wygląd; `preview` w `drime_page_write` pokazuje nowy układ przed zapisem. Rysuje go na Twoim komputerze niewidoczny Chrome, Edge albo Chromium, bez sieci i bez Twojego logowania. Bardzo podobny do aplikacji Drime (jasny motyw), ale nie identyczny |
-| `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem (z napisów albo z transkrypcji Drime) i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
+| `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem (z napisów; z transkrypcji Drime tylko po Twojej zgodzie) i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
 | `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze (także tylko brakujące), kolumny i tabele. `undo` cofa ostatni zapis i odmawia, gdy ktoś zmienił później te same komórki |
 | `drime_comments` | komentarze na stronach: wątki z odpowiedziami, dodawanie, odpowiadanie, rozwiązywanie i otwieranie; każdy zapis jest sprawdzany odczytem |
 | `drime_skill` | **Drime Skills**, Twoje własne czynności: raz tłumaczysz, jak coś robić, agent to zapisuje, a potem wystarczy nazwa |

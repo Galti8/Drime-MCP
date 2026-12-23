@@ -25,8 +25,12 @@ export function registerFilms(server: McpServer, client: DrimeClient): void {
       title: 'Films of a Drime folder with their subtitles',
       description:
         'All films in a folder and its subfolders: length, whether it is vertical, when the film was made and uploaded, linked subtitles, and the .srt/.vtt files that belong to it (matched by name, wherever they are below the folder) with their mistakes. "notMeasured" names what Drime does not know yet about a new film. ' +
-        'With text it also gives what is said in each film (from its subtitles, or from Drime\'s own transcript), when the user wants to know what the films are about.',
-      inputSchema: z.object({ folder: ref.describe('Path like "/Courses/Welding" or id'), text: language.optional().describe('Language of the wanted text, like pl'), offset, workspace }),
+        'With text it also gives what is said in each film (from its subtitles), when the user wants to know what the films are about. Transcripts that Drime made itself are read only with the user\'s yes.',
+      inputSchema: z.object({
+        folder: ref.describe('Path like "/Courses/Welding" or id'), text: language.optional().describe('Language of the wanted text, like pl'),
+        transcripts: z.boolean().optional().describe('With text: for films without subtitles use the transcripts Drime made. Only when the user agreed'),
+        confirm: z.boolean().optional().describe('true only after the user has seen the preview and agreed'), offset, workspace,
+      }),
       annotations: READ,
     },
     ({ workspace, ...input }, mcp) => respond('drime_films', async () => showFilms({ server, client, mcp }, { ...input, workspace: await space(workspace, mcp.mcpReq.signal) })),
