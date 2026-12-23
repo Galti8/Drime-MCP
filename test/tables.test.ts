@@ -87,3 +87,83 @@ test('a day that does not exist is refused before anything is written', async (t
   assert.equal(writes().length, quiet);
   assert.equal((await call('drime_table_write', { table: 'T', add: [{ Film: 'B', Data: '2028-02-29' }] })).status, 'done');
 });
+
+const read = async (call: any) => (await call('drime_table_read', { table: 'T' })).result.rows.map(({ id, ...row }: any) => row);
+const undo = { table: 'T', undo: true };
+
+test('undo puts cells back, removes added rows and renames columns back, but keeps added columns', async (t) => {
+  const { call, stored, history } = await table(t, [{ name: 'YT', type: 'checkbox' }], [{ Film: 'A' }, { Film: 'B' }]);
+  const changed = await call('drime_table_write', { table: 'T', columns: { rename: [{ from: 'YT', to: 'YouTube' }], add: [{ name: 'Opis', type: 'text' }] }, update: [{ row: 'A', set: { YouTube: true, Opis: 'x' } }], add: [{ Film: 'C', Opis: 'y' }] });
+  assert.match(changed.next, /undo: true/);
+  // A cell the write did not touch may change.
+  stored.rows[1].values[stored.fields[0].id] = 'B2';
+  const answer = await call('drime_table_write', undo);
+  assert.equal(answer.status, 'done', JSON.stringify(answer));
+  assert.match(answer.warnings.join(), /"Opis".*tables\.deleteColumn/);
+  assert.deepEqual(await read(call), [{ Film: 'A', YT: false, Opis: null }, { Film: 'B2', YT: false, Opis: null }]);
+  assert.equal((await call('drime_history', {})).result.items[0].action, 'table.undo');
+  assert.equal((await call('drime_table_write', undo)).error.code, 'NOT_FOUND');
+});
+
+test('undo changes nothing when a person changed something since', async (t) => {
+  const { call, stored } = await table(t, [{ name: 'Opis', type: 'text' }], [{ Film: 'A', Opis: 'old' }, { Film: 'B', Opis: 'old' }]);
+  await call('drime_table_write', { table: 'T', columns: { rename: [{ from: 'Opis', to: 'Tekst' }] }, update: [{ row: 'A', set: { Tekst: 'new' } }, { row: 'B', set: { Tekst: 'new' } }], add: [{ Film: 'C' }] });
+  const [, text] = stored.fields.map(({ id }: any) => id);
+  stored.rows[1].values[text] = 'by a person';
+  stored.rows[2].values[text] = 'ticked by a person';
+  stored.fields[1].name = 'Inna';
+  const before = JSON.stringify(stored);
+  const { error } = await call('drime_table_write', undo);
+  assert.equal(error.code, 'CONFLICT');
+  assert.match(error.drime, /row "B", column "Inna".*added row "C".*column "Tekst" is now "Inna"/);
+  assert.equal(JSON.stringify(stored), before);
+});
+
+test('an interrupted write can be undone, also after an undo that stopped half-way', async (t) => {
+  const { call, client, trouble, seen, tables } = await table(t, [{ name: 'Opis', type: 'text' }], [{ Film: 'A', Opis: 'old' }]);
+  trouble.hangRows = 2;
+  const stop = new AbortController();
+  const sent = () => seen.filter((request) => request.method === 'POST' && request.url.endsWith('/rows')).length;
+  const before = sent();
+  const running = client.callTool({ name: 'drime_table_write', arguments: { table: 'T', update: [{ row: 'A', set: { Opis: 'new' } }], add: [{ Film: 'B' }, { Film: 'C' }] } }, { signal: stop.signal }).catch(() => undefined);
+  while (sent() < before + 2) await wait(10);
+  stop.abort();
+  await running;
+  await wait(300);
+  delete trouble.hangRows;
+  const stored: any = [...tables.values()][0];
+  const splice = stored.rows.splice.bind(stored.rows);
+  stored.rows.splice = () => [];
+  assert.equal((await call('drime_table_write', undo)).status, 'partial');
+  stored.rows.splice = splice;
+  assert.equal((await call('drime_table_write', undo)).status, 'done');
+  assert.deepEqual(await read(call), [{ Film: 'A', Opis: 'old' }]);
+});
+
+test('a write that changed nothing keeps the earlier state, and a new table cannot be undone', async (t) => {
+  const { call, trouble } = await table(t, [{ name: 'Opis', type: 'text' }]);
+  const created = await call('drime_table_write', undo);
+  assert.match(created.error.drime, /just created.*tables\.delete/);
+  await call('drime_table_write', { table: 'T', update: [{ row: 'A', set: { Opis: 'new' } }] });
+  await call('drime_table_write', { table: 'T', update: [{ row: 'A', set: { Opis: 'new' } }] });
+  trouble.rowsUntil = 1;
+  assert.equal((await call('drime_table_write', { table: 'T', add: [{ Film: 'B' }] })).status, 'failed');
+  assert.equal((await call('drime_table_write', { ...undo, add: [{ Film: 'B' }] })).error.code, 'BAD_INPUT');
+  assert.equal((await call('drime_table_write', undo)).status, 'done');
+  assert.deepEqual(await read(call), [{ Film: 'A', Opis: null }]);
+});
+
+test('onlyMissing adds only rows whose names are not there yet', async (t) => {
+  const { call, writes } = await table(t, [{ name: 'Opis', type: 'text' }], [{ Film: 'Żagiel', Opis: 'old' }]);
+  const answer = await call('drime_table_write', { table: 'T', onlyMissing: true, add: [{ Film: 'zagiel', Opis: 'new' }, { film: 'Ster' }, { Film: ' STER ' }] });
+  assert.deepEqual([answer.status, answer.result.alreadyThere, answer.result.added], ['done', ['zagiel'], 1]);
+  assert.deepEqual(await read(call), [{ Film: 'Żagiel', Opis: 'old' }, { Film: 'Ster', Opis: null }]);
+  const quiet = writes().length;
+  const again = await call('drime_table_write', { table: 'T', onlyMissing: true, add: [{ Film: 'Ster' }] });
+  assert.deepEqual([again.status, again.result.alreadyThere, again.workflows], ['skipped', ['Ster'], undefined]);
+  for (const input of [
+    { table: 'T', onlyMissing: true, add: [{ Film: 'Maszt' }, { Opis: 'x' }] },
+    { create: { title: 'U', page: 'Kurs', columns: [{ name: 'Film', type: 'text' }] }, onlyMissing: true, add: [{ Film: 'A' }] },
+  ]) assert.equal((await call('drime_table_write', input)).error.code, 'BAD_INPUT');
+  assert.equal(writes().length, quiet);
+});

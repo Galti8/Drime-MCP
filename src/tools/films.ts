@@ -68,11 +68,13 @@ export function registerFilms(server: McpServer, client: DrimeClient): void {
       title: 'Change or create a Drime table',
       description:
         'Changes cells of a table (ticks checkboxes, sets options, dates, numbers), adds rows, adds or renames columns, or creates a table on a page. Read the table first and use its names of columns, options and rows. ' +
-        'Only the given cells change; "before" in the answer has the old values, to go back. Tick only what you checked or what the user told you.',
+        'Only the given cells change; undo: true takes back the last write to a table. Tick only what you checked or what the user told you.',
       inputSchema: z.object({
         table: z.string().min(1).optional().describe('Title or id of an existing table'),
         update: z.array(z.object({ row: z.string().min(1).describe('Name or id of the row'), set: row.describe('Column name to new value: {"YouTube": true}. null empties a cell') })).min(1).max(200).optional(),
         add: z.array(row).min(1).max(200).optional().describe('New rows, column name to value. Dates like 2027-01-31'),
+        onlyMissing: z.boolean().optional().describe('With add: skips rows whose name is already in the table, for repeating an interrupted call or for lists that grow'),
+        undo: z.boolean().optional().describe('With table only: takes back the last write to it'),
         columns: z.object({
           add: z.array(column).min(1).max(30).optional(),
           rename: z.array(z.object({ from: z.string().min(1), to: z.string().min(1).max(100) })).min(1).max(30).optional(),
