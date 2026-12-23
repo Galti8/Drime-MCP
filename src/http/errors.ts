@@ -19,7 +19,8 @@ export type ErrorCode =
   | 'CONFLICT'
   | 'LOCAL_EXISTS'
   | 'LOCAL_ERROR'
-  | 'NO_BROWSER';
+  | 'NO_BROWSER'
+  | 'WORKSPACE_LOCKED';
 
 const HINTS: Record<ErrorCode, string> = {
   AUTH_MISSING: 'No token configured. The user must run `drime-mcp setup` in a terminal; never ask for the token in chat.',
@@ -41,6 +42,7 @@ const HINTS: Record<ErrorCode, string> = {
   CONFLICT: 'The name is taken. Ask the user what to do: another name, or keep the existing one.',
   LOCAL_EXISTS: 'A local file with this name exists. Set overwrite: true only if the user agrees, or use another name.',
   LOCAL_ERROR: 'The local file or folder could not be used. Tell the user.',
+  WORKSPACE_LOCKED: 'The user chose the workspaces that may be changed (writeWorkspaces in drime_prefs). Tell them what you wanted to do and where; only they can widen this. Do not try another way.',
   NO_BROWSER: 'Only the picture is missing: drime_page_read still shows the whole page as text. Tell the user.',
   DECLINED: 'Nobody said yes: the user refused, or this client could not show them the question. Nothing was changed. Say that; do not repeat the call unless they ask for it again.',
 };

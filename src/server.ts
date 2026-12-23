@@ -128,7 +128,7 @@ export function createServer(): McpServer {
   registerPages(server, drime);
   registerFilms(server, drime);
   registerCatalog(server, drime);
-  registerPrefs(server);
+  registerPrefs(server, drime);
   registerSkills(server, drime);
   registerWorkflows(server, drime);
   return server;

@@ -120,7 +120,7 @@ export async function put(call: Call, note: Note, body: Note): Promise<{ now: No
   for (let attempt = 1; ; attempt++) {
     let unclear: DrimeError | undefined;
     try {
-      await call.client.request({ method: 'PUT', path: `/v1/notes/${note.id}`, body, idempotent: false, signal: call.mcp.mcpReq.signal });
+      await call.client.request({ method: 'PUT', path: `/v1/notes/${note.id}`, body, idempotent: false, into: [note.workspace_id ?? 0], signal: call.mcp.mcpReq.signal });
     } catch (error) {
       if (!(error instanceof DrimeError)) throw error;
       if (error.code !== 'UNCERTAIN') {
@@ -208,7 +208,7 @@ const outcome = (checks: Check[]) => {
 
 async function create(call: Call, body: Note, workspace: { id: number; name: string }, action: string, warnings: string[] = []): Promise<Reply> {
   return journaled(action, body.title, workspace.name, async () => {
-    const { note } = (await call.client.request({ method: 'POST', path: '/v1/notes', body: { ...body, workspaceId: workspace.id }, signal: call.mcp.mcpReq.signal })) as { note: Note };
+    const { note } = (await call.client.request({ method: 'POST', path: '/v1/notes', body: { ...body, workspaceId: workspace.id }, into: [workspace.id], signal: call.mcp.mcpReq.signal })) as { note: Note };
     const now = await reload(call, note.id);
     if (!now) return unread(action, note.id, body.title);
     const checks = [...compare(now, body), { check: `the page is in "${workspace.name}"`, ok: (now.workspace_id ?? 0) === workspace.id }];

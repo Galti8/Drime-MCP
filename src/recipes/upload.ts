@@ -153,11 +153,11 @@ async function sendWhole({ client, folder, name, signal }: Target, source: Sourc
   if (folder.id !== null) form.set('parentId', String(folder.id));
   form.set('relativePath', name);
   form.set('workspaceId', String(folder.workspaceId));
-  return ((await client.request({ method: 'POST', path: '/uploads', body: form, signal, timeoutMs: 300_000 })) as { fileEntry: Entry }).fileEntry;
+  return ((await client.request({ method: 'POST', path: '/uploads', body: form, into: [folder.workspaceId], signal, timeoutMs: 300_000 })) as { fileEntry: Entry }).fileEntry;
 }
 
 async function sendParts({ client, folder, name, signal }: Target, source: Source, progress: (done: number, total: number) => void): Promise<Entry> {
-  const post = (route: string, body: Record<string, unknown>, extra = {}) => client.request({ method: 'POST', path: route, body, signal, ...extra }) as Promise<any>;
+  const post = (route: string, body: Record<string, unknown>, extra = {}) => client.request({ method: 'POST', path: route, body, into: [folder.workspaceId], signal, ...extra }) as Promise<any>;
   const place = { parentId: folder.id, relativePath: name, workspaceId: folder.workspaceId };
   const extension = extensionOf(name) || 'bin';
   // Nothing shows up in Drime before /s3/entries, so repeating this step only leaves an unused upload behind.
@@ -315,7 +315,7 @@ export async function upload(call: Call, input: UploadInput): Promise<Reply> {
 
 export async function compareHash(client: DrimeClient, id: number, sha256: string, signal: AbortSignal): Promise<Check> {
   const { verified } = (await client.request({
-    method: 'POST', path: `/file-entries/${id}/verify-integrity`, body: { sha256 }, idempotent: true, timeoutMs: 300_000, signal,
+    method: 'POST', path: `/file-entries/${id}/verify-integrity`, body: { sha256 }, into: 'none', idempotent: true, timeoutMs: 300_000, signal,
   })) as { verified?: boolean };
   return { check: 'SHA-256 computed by Drime', ok: verified === true };
 }

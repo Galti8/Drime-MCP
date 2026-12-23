@@ -7,6 +7,8 @@ import { readPage } from '../http/paginate.ts';
 import { confirmWithUser } from '../mcp/context.ts';
 import { askAboutOthers, chooseWorkspace, findWorkspace, hasNameMatch, requireWorkspace, workspaceName, type Chosen } from '../recipes/workspaces.ts';
 import type { Check, OpContext, Operation, Params } from '../registry/types.ts';
+import { allowWrite } from '../config/prefs.ts';
+import { reaches } from './limits.ts';
 import type { Envelope } from './envelope.ts';
 import { record } from './journal.ts';
 import { settle } from './verify.ts';
@@ -86,7 +88,7 @@ async function write(op: Operation, ctx: OpContext): Promise<Outcome> {
   let answer: unknown;
   let unclear: DrimeError | undefined;
   try {
-    answer = await ctx.client.request({ ...buildRequest(op, ctx.params), signal: ctx.signal });
+    answer = await ctx.client.request({ ...buildRequest(op, ctx.params), into: ctx.into, signal: ctx.signal });
   } catch (error) {
     if (!(error instanceof DrimeError)) throw error;
     // A repeated delete is refused because the first one worked; the preview proved that the entries existed. For others only a retry tells.
@@ -105,7 +107,7 @@ async function write(op: Operation, ctx: OpContext): Promise<Outcome> {
 }
 
 async function read(op: Operation, ctx: OpContext, workspace: Chosen | undefined): Promise<Outcome> {
-  const { result, items, warnings } = shapeResult(op, await ctx.client.request({ ...buildRequest(op, ctx.params), signal: ctx.signal }));
+  const { result, items, warnings } = shapeResult(op, await ctx.client.request({ ...buildRequest(op, ctx.params), into: 'none', signal: ctx.signal }));
   if (workspace && items?.length === 0) await requireWorkspace(ctx.client, workspace, ctx.signal);
   const query = ctx.params.query;
   let next: string | undefined;
@@ -167,6 +169,9 @@ export async function execute(call: Call, op: Operation, input: Params, { confir
   const answer = (outcome: Outcome): Envelope => ({ ...outcome, action: op.id, workspace, warnings: outcome.warnings?.length ? outcome.warnings : undefined });
   if (op.risk === 'read') return answer(await read(op, ctx, workspace));
 
+  // Before the question, so that nobody agrees to something that is refused afterwards.
+  ctx.into = await reaches(client, op.id, params, signal);
+  allowWrite(ctx.into);
   if (op.preview) {
     const lines = await op.preview(ctx);
     const stop = approved ? undefined : await approve(call, op.id, `${op.title}? This cannot be undone.`, lines, params, confirm);

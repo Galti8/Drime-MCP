@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { redact } from '../format/shape.ts';
+import { allowWrite } from '../config/prefs.ts';
 import { VERSION } from '../version.ts';
 import { DrimeError, errorFromResponse } from './errors.ts';
 
@@ -14,6 +15,8 @@ export interface DrimeRequest {
   override?: 'header' | 'query' | 'none';
   /** Safe to repeat after an unclear failure? Defaults to true only for GET. */
   idempotent?: boolean;
+  /** Workspaces that a change touches, for the limit the user can set; 'none' for a POST that changes nothing. Without it a limit refuses the request. */
+  into?: number[] | 'none';
   signal?: AbortSignal;
   /** Time for one attempt; for `download` only until the headers arrive. */
   timeoutMs?: number;
@@ -84,6 +87,7 @@ export function createClient({ token, baseUrl = defaultBaseUrl(), sleep = defaul
     if (!secret) throw new DrimeError('AUTH_MISSING', 'No Drime token configured');
 
     const method = req.method ?? 'GET';
+    if (method !== 'GET' && req.into !== 'none') allowWrite(req.into);
     const idempotent = req.idempotent ?? method === 'GET';
     const disguised = (method === 'PUT' || method === 'DELETE') && req.override !== 'none';
     const url = new URL(baseUrl + req.path);

@@ -13,6 +13,8 @@ export interface OpContext {
   client: DrimeClient;
   params: Params;
   signal?: AbortSignal;
+  /** Workspaces that a change touches. */
+  into?: number[];
 }
 
 /**

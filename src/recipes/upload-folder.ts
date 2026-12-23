@@ -75,7 +75,7 @@ export async function uploadFolder({ client, mcp }: Call, top: string, destinati
     for (const dir of dirs) {
       const parentId = dir === '' ? destination.id : folders.get(dir.split('/').slice(0, -1).join('/'))!.id;
       const { folder } = (await client.request({
-        method: 'POST', path: '/folders', query: { workspaceId: destination.workspaceId }, signal,
+        method: 'POST', path: '/folders', query: { workspaceId: destination.workspaceId }, into: [destination.workspaceId], signal,
         body: { name: dir === '' ? name : dir.split('/').at(-1)!.normalize('NFC'), parentId },
       })) as { folder: Entry };
       folders.set(dir, folder);

@@ -16,6 +16,8 @@ const KEYS = {
   downloadDir: localPath,
   uploadFolder: drimePath,
   workspaceId: z.number().int().nonnegative(),
+  /** Ids; writing anywhere else is refused by the HTTP client itself. */
+  writeWorkspaces: z.array(z.number().int().nonnegative()).min(1),
   onConflict: z.enum(['fail', 'skip', 'rename']),
   verify: z.enum(['basic', 'full']),
   journal: z.boolean(),
@@ -37,7 +39,7 @@ export type Prefs = z.infer<typeof prefsSchema>;
 
 export const PREF_KEYS = [...Object.keys(KEYS), 'places.<name>'];
 /** They widen the agent's reach or hide its traces, so a human has to approve them (ADR-0004 pt 3). */
-export const needsHuman = (key: string): boolean => key === 'localAccess' || key === 'journal';
+export const needsHuman = (key: string): boolean => key === 'localAccess' || key === 'journal' || key === 'writeWorkspaces';
 
 export const prefsFile = (): string => path.join(dirs().config, 'prefs.json');
 
@@ -89,6 +91,13 @@ export function checkPref(key: string, value: unknown): Prefs {
     if (!folder.success) throw new DrimeError('BAD_INPUT', `${key}: ${explain(folder.error)}`);
   }
   return { ...prefs, places: { ...prefs.places, [name]: target } };
+}
+
+/** Stops a change outside the workspaces that the user allowed. An unknown place is refused too, so a forgotten check cannot open a gap. */
+export function allowWrite(into: number[] | undefined): void {
+  const allowed = readPrefs().writeWorkspaces;
+  if (!allowed || (into?.length && into.every((id) => allowed.includes(id)))) return;
+  throw new DrimeError('WORKSPACE_LOCKED', `${into?.length ? 'This change is in a workspace that the user did not allow' : 'It cannot be told which workspace this changes, and the user allowed only some'}. Nothing was sent`);
 }
 
 // shortcut: two sessions saving at the same moment keep only the last change, add a lock if that ever matters.
