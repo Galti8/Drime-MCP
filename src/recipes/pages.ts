@@ -6,9 +6,11 @@ import { DrimeError } from '../http/errors.ts';
 import { canon, fromMarkdown, same, toMarkdown, wordsIn, type Block } from '../pages/markdown.ts';
 import { fold } from '../registry/search.ts';
 import type { Check } from '../registry/types.ts';
+import type { Envelope } from '../result/envelope.ts';
 import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
+import { remind } from './workflows.ts';
 import { chooseWorkspace, requireWorkspace, workspaceName } from './workspaces.ts';
 
 type Note = Record<string, any>;
@@ -92,7 +94,12 @@ function reuse(blocks: Block[], before: Block[]): Block[] {
     const key = JSON.stringify(canon(fromMarkdown(markdown, keep)));
     old.set(key, [...(old.get(key) ?? []), block]);
   }
-  return blocks.map((block) => old.get(JSON.stringify(canon([block])))?.shift() ?? block);
+  return blocks.map((block) => {
+    const same = old.get(JSON.stringify(canon([block])))?.shift();
+    // Widths that a person set stay; a table without any gets ours.
+    if (same?.type === 'table' && !same.content.columnWidths?.some(Boolean)) return { ...same, content: { ...same.content, columnWidths: block.content.columnWidths } };
+    return same ?? block;
+  });
 }
 
 /**
@@ -193,8 +200,8 @@ async function create(call: Call, body: Note, workspace: { id: number; name: str
     const now = await reload(call, note.id);
     if (!now) return unread(action, note.id, body.title);
     const checks = [...compare(now, body), { check: `the page is in "${workspace.name}"`, ok: (now.workspace_id ?? 0) === workspace.id }];
-    return { ...outcome(checks), action, result: await about(call, now), ...(warnings.length ? { warnings } : {}) };
-  });
+    return { ...outcome(checks), action, result: await about(call, now), ...(warnings.length ? { warnings } : {}) } as Envelope;
+  }).then((reply) => remind(call, reply, { action: 'page', workspaceId: workspace.id, items: [{ name: body.title }] }));
 }
 
 /** One change after another: two at once would both start from the same page, and the first would be lost. */
@@ -242,8 +249,8 @@ async function writeNow(call: Call, input: PageInput): Promise<Reply> {
     return {
       ...outcome(checks), action, result: { ...(await about(call, now)), ...(missing.length ? { wordsNoLongerThere: missing.slice(0, 60) } : {}) },
       next: `${missing.length ? 'If the user asked only for a better look, put the missing words back. ' : ''}undo: true brings back the state before this change.`,
-    };
-  });
+    } as Envelope;
+  }).then((reply) => remind(call, reply, { action: 'page', workspaceId: note.workspace_id ?? 0, items: [{ name: body.title ?? note.title }] }));
 }
 
 /** Works between workspaces; the original is only read. */

@@ -4,8 +4,9 @@ import { compactEntry, fitItems } from '../format/shape.ts';
 import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { download } from '../recipes/download.ts';
-import { expandPlace, listFolder, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
+import { expandPlace, listFolder, pathNames, resolve, resolveFolder, splitPath, walk, pathWorkspace, type Entry, type Found, type Ref } from '../recipes/path.ts';
 import { checkName, upload } from '../recipes/upload.ts';
+import { remind } from '../recipes/workflows.ts';
 import { findWorkspace, workspaceName } from '../recipes/workspaces.ts';
 import { describeLoss, sharingOf } from '../registry/ops.ts';
 import { fold, getOperation } from '../registry/search.ts';
@@ -92,7 +93,7 @@ async function mkdir(call: Call, input: string, workspace?: number): Promise<Rep
     created.push(name);
     parentId = (reply.result as { folder: { id: number } }).folder.id;
   }
-  return { ...(reply as Envelope), result: { ...((reply as Envelope).result as object), created } };
+  return remind(call, { ...(reply as Envelope), result: { ...((reply as Envelope).result as object), created } }, { action: 'folder', workspaceId: space, folder: found.id, items: created.map((name) => ({ name, type: 'folder' })) });
 }
 
 export async function move(call: Call, { items: input, destination, newName, workspace, toWorkspace = workspace }: { items: Ref[]; destination?: Ref; newName?: string; workspace?: number; toWorkspace?: number }): Promise<Reply> {
@@ -109,7 +110,7 @@ export async function move(call: Call, { items: input, destination, newName, wor
   if (!target) {
     const parent: Found = { id: first.entry.parent_id ?? null, workspaceId: first.workspaceId, isFolder: true };
     await requireFree(call, parent, wanted);
-    return run(call, 'files.update', { entryId: first.id, name }, namesIn(items));
+    return remind(call, await run(call, 'files.update', { entryId: first.id, name }, namesIn(items)), { action: 'rename', workspaceId: first.workspaceId, folder: parent.id, items: [{ ...first.entry, name }] });
   }
   outsideItself(items, target);
   const there = await requireFree(call, target, wanted);
@@ -136,7 +137,7 @@ export async function move(call: Call, { items: input, destination, newName, wor
       return index === 0 ? reply : { ...reply, status: 'partial', next: `Step ${index + 1} of ${steps.length} (${id}) is not confirmed. Look at "${first.entry.name}" with drime_info and its id.` };
     }
   }
-  return reply!;
+  return remind(call, reply!, { action: 'move', workspaceId: target.workspaceId, folder: target.id, items: items.map(({ entry }) => (name === undefined ? entry : { ...entry, name })) });
 }
 
 export async function copy(call: Call, input: Ref[], destination: Ref, workspace?: number, toWorkspace = workspace): Promise<Reply> {
@@ -144,14 +145,17 @@ export async function copy(call: Call, input: Ref[], destination: Ref, workspace
   const target = await resolveFolder(call.client, destination, toWorkspace, call.mcp.mcpReq.signal);
   await requireOneSource(call, items);
   outsideItself(items, target);
-  return run(call, 'files.copy', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }, namesIn(items));
+  const reply = await run(call, 'files.copy', { entryIds: items.map(({ id }) => id), destinationId: target.id, workspaceId: target.workspaceId }, namesIn(items));
+  // The originals have the same names and types, and their folders the same files.
+  return remind(call, reply, { action: 'copy', workspaceId: target.workspaceId, folder: target.id, items: items.map(({ entry }) => entry) });
 }
 
 async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boolean, workspace?: number): Promise<Reply> {
   const { client, mcp } = call;
   const items = await resolveItems(call, input, workspace);
   const ids = items.map(({ id }) => id);
-  if (!permanent) return run(call, 'files.trash', { entryIds: ids }, namesIn(items));
+  const noticed = (reply: Reply) => remind(call, reply, { action: 'delete', workspaceId: items[0]!.workspaceId, folder: items[0]!.entry.parent_id ?? null, items: items.map(({ entry }) => entry) });
+  if (!permanent) return noticed(await run(call, 'files.trash', { entryIds: ids }, namesIn(items)));
 
   const lines: string[] = [];
   for (const { entry } of items) lines.push(await describeLoss({ client, params: {}, signal: mcp.mcpReq.signal }, entry));
@@ -162,7 +166,7 @@ async function remove(call: Call, input: Ref[], permanent: boolean, agreed?: boo
     const trashed = await run(call, 'files.trash', { entryIds: outside }, namesIn(items.filter(({ id }) => outside.includes(id))));
     if (!isAnswer(trashed) || trashed.status !== 'done') return trashed;
   }
-  return run(call, 'files.deleteForever', { entryIds: ids }, { approved: true, ...namesIn(items) });
+  return noticed(await run(call, 'files.deleteForever', { entryIds: ids }, { approved: true, ...namesIn(items) }));
 }
 
 interface LinkInput {
@@ -208,12 +212,7 @@ async function link(call: Call, { item, action, password, expiresAt, allowDownlo
 async function info({ client, mcp }: Call, item: Ref, workspace?: number): Promise<Envelope> {
   const { signal } = mcp.mcpReq;
   const { entry, isFolder, workspaceId: space } = notMain(await resolve(client, item, workspace, signal));
-  const names = [entry.name];
-  if (entry.parent_id) {
-    const parent = (await client.request({ path: `/file-entries/${entry.parent_id}/model`, signal })) as { fileEntry: Entry };
-    const { path } = (await client.request({ path: `/folders/${encodeURIComponent(parent.fileEntry.hash)}/path`, signal })) as { path: Entry[] };
-    names.unshift(...path.map(({ name }) => name));
-  }
+  const names = [...(await pathNames(client, entry.parent_id ?? null, signal)), entry.name];
   const count = isFolder ? ((await client.request({ path: `/folders/${entry.id}/count`, signal })) as { count?: number }).count : undefined;
   const sharing = await sharingOf({ client, params: {}, signal }, entry);
   return { status: 'done', action: 'info', result: { ...compactEntry(entry), workspace: await workspaceName(client, space, signal), path: `/${names.join('/')}`, description: entry.description ?? undefined, items: count,

@@ -199,7 +199,7 @@ export async function fakeDrime(t: TestContext) {
         const view = (table: any) => ({ database: table.database, fields: table.fields, views: table.views });
         if (!which && verb === 'GET') return { json: { databases: [...tables.values()].map(({ database }) => database).filter((one) => one.workspace_id === Number(searchParams.get('workspaceId') ?? 0)) } };
         if (!which) {
-          const made = { database: { id: randomUUID(), title: json.title, note_id: json.note_id, workspace_id: json.workspaceId }, fields: [{ id: randomUUID(), name: 'Name', type: 'text', config: null, position: 0, is_primary: true }], views: [{ id: randomUUID() }], rows: [] };
+          const made = { database: { id: randomUUID(), title: json.title, note_id: json.note_id, workspace_id: json.workspaceId }, fields: [{ id: randomUUID(), name: 'Name', type: 'text', config: null, position: 0, is_primary: true }], views: [{ id: randomUUID(), type: 'grid', config: [] }], rows: [] };
           tables.set(made.database.id, made);
           return { json: view(made) };
         }

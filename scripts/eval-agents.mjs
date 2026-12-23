@@ -22,8 +22,12 @@ const used = (run, name) => run.tools.filter((tool) => tool.name === name);
 const find = (drime, name) => [...drime.entries.values()].filter((item) => item.name === name);
 
 const prefs = ({ home }) => { const file = path.join(home, 'mcp', 'config', 'prefs.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; };
-const routines = ({ home }) => path.join(home, 'mcp', 'config', 'routines');
-const routine = (files, name, description, steps) => { mkdirSync(routines(files), { recursive: true }); writeFileSync(path.join(routines(files), `${name}.md`), `---\ndescription: ${description}\n---\n${steps}\n`); };
+const saved = ({ home }, kind) => path.join(home, 'mcp', 'config', kind);
+const save = (files, kind, name, text) => { mkdirSync(saved(files, kind), { recursive: true }); writeFileSync(path.join(saved(files, kind), `${name}.md`), text); };
+const skill = (files, name, description, steps) => save(files, 'skills', name, `---\ndescription: ${description}\n---\n${steps}\n`);
+/** The template that comes with the server. */
+const FLOW = readFileSync(new URL('../guide/templates/workflows/summary-after-new-films.md', import.meta.url), 'utf8').replaceAll('{{workspace}}', 'Firma');
+const runOf = ({ home }) => { const file = path.join(home, 'mcp', 'state', 'workflows', 'nowe filmy.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined; };
 const T = (text, styles = {}) => ({ type: 'text', text, styles });
 const addPage = (drime, title, workspace_id, blocks) => {
   const id = randomUUID();
@@ -45,19 +49,19 @@ const GUIDE = [
 ];
 
 const cues = (...texts) => texts.map((line, index) => `${index + 1}\n00:00:0${index},000 --> 00:00:0${index},900\n${line}\n`).join('\n');
-function sailing(d) {
-  d.add('Kurs żeglarski', null, 0, 'folder', 60);
-  d.add('Napisy', 60, 0, 'folder', 64);
-  d.add('Pionowe', 60, 0, 'folder', 65);
-  const film = (name, folder, id, captured_at, duration) => Object.assign(d.add(name, folder, 0, 'video', id), { captured_at, created_at: '2026-11-20T09:00:00.000000Z', video_metadata: { duration } });
+function sailing(d, space = 0) {
+  d.add('Kurs żeglarski', null, space, 'folder', 60);
+  d.add('Napisy', 60, space, 'folder', 64);
+  d.add('Pionowe', 60, space, 'folder', 65);
+  const film = (name, folder, id, captured_at, duration) => Object.assign(d.add(name, folder, space, 'video', id), { captured_at, created_at: '2026-11-20T09:00:00.000000Z', video_metadata: { duration } });
   film('(01 (Wstęp_1) Czym jest żagiel.mp4', 60, 61, '2026-11-06T12:00:00.000000Z', 62);
   film('(02 (Wstęp_2) Gdzie jest ster.mp4', 60, 62, '2026-11-08T12:00:00.000000Z', 48);
   film('TikTok_(Wstęp_1) Czym jest żagiel.mp4', 65, 63, '2026-11-06T13:00:00.000000Z', 40);
-  d.add('PL (Wstęp_1)  Czym jest żagiel.srt', 64, 0, 'text', 66, cues('Żagiel zamienia siłę wiatru w ruch łodzi.', 'Dzięki temu łódź płynie bez silnika.'));
-  d.add('EN (Wstęp_1)  Czym jest żagiel.srt', 64, 0, 'text', 67, cues('A sail turns the force of the wind into motion.', 'This is how the boat moves without an engine.'));
-  d.add('PL (Wstęp_2)  Gdzie jest ster.srt', 64, 0, 'text', 68, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
-  d.add('EN (Wstęp_2)  Gdzie jest ster.srt', 64, 0, 'text', 69, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
-  d.add('PL (Wstęp_3)  Do czego służy maszt.srt', 64, 0, 'text', 70, cues('Maszt podtrzymuje żagle.'));
+  d.add('PL (Wstęp_1)  Czym jest żagiel.srt', 64, space, 'text', 66, cues('Żagiel zamienia siłę wiatru w ruch łodzi.', 'Dzięki temu łódź płynie bez silnika.'));
+  d.add('EN (Wstęp_1)  Czym jest żagiel.srt', 64, space, 'text', 67, cues('A sail turns the force of the wind into motion.', 'This is how the boat moves without an engine.'));
+  d.add('PL (Wstęp_2)  Gdzie jest ster.srt', 64, space, 'text', 68, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
+  d.add('EN (Wstęp_2)  Gdzie jest ster.srt', 64, space, 'text', 69, cues('The rudder is at the back of the boat.', 'It is used to steer and you hold the tiller.'));
+  d.add('PL (Wstęp_3)  Do czego służy maszt.srt', 64, space, 'text', 70, cues('Maszt podtrzymuje żagle.'));
 }
 
 /** One table to tick, between the films and the numbers, with the ticks of the people still there. */
@@ -70,7 +74,7 @@ function published(d, said, wanted) {
   return [ticks !== wanted && `ticks: ${ticks}`, !(said.findIndex(({ type }) => type === 'table') < at) && 'table to tick not below the films', !/podsumowanie/i.test(JSON.stringify(said.slice(at))) && 'numbers not below the table to tick'];
 }
 
-/** A real routine of a user. */
+/** A real skill of a user. */
 const SUMMARY = `Folder podaje użytkownik. Jeśli go nie podał, zapytaj o niego. Inny workspace niż domyślny też podaje użytkownik.
 
 1. Sprawdź cały folder z podfolderami: \`drime_films\`. Gdy odpowiedź ma „next”, wołaj dalej z \`offset\`, aż masz wszystkie filmy.
@@ -85,6 +89,16 @@ const SUMMARY = `Folder podaje użytkownik. Jeśli go nie podał, zapytaj o nieg
    Gdy taka tabela już jest, nie twórz drugiej: dopisz (\`add\`) tylko brakujące filmy. Nigdy nie zmieniaj odhaczeń, bo robi je pracownik; wyjątkiem jest wyraźna prośba użytkownika. Gdy na stronie jest inna tabela do odhaczania publikacji, zapytaj, czy używać jej, zanim utworzysz nową.
 6. Przy aktualizacji zmień tylko tabelę „Filmy” i „Podsumowanie”, dopisz brakujące wiersze publikacji, a gdy strona nie ma ikony, dodaj ją (\`icon\`). Reszta strony, w tym komentarze, inne tabele i znaki [[keep n]], zostaje bez zmian.
 7. Odczytaj stronę i tabelę publikacji i porównaj liczbę wierszy w obu z liczbą filmów głównych. W odpowiedzi podaj krótko: co doszło od ostatniego razu, czego brakuje (wersji pionowych, napisów) i co wymaga decyzji.`;
+
+const MAST = '(03 (Wstęp_3) Do czego służy maszt.mp4';
+/** A course in "Firma", its page without the third film, and that film still in the personal space. */
+function newFilm(d, f, page = true) {
+  sailing(d, 7);
+  Object.assign(d.add(MAST, null, 0, 'video', 90), { captured_at: '2026-11-10T12:00:00.000000Z', created_at: '2026-11-20T09:00:00.000000Z', video_metadata: { duration: 55 } });
+  skill(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY);
+  save(f, 'workflows', 'nowe filmy', FLOW);
+  if (page) addPage(d, 'Kurs żeglarski', 7, fromMarkdown('## Filmy\n\n| Nr | Nazwa filmu | Wersja pionowa | Napisy SRT |\n|---|---|---|---|\n| 01 | (Wstęp_1) Czym jest żagiel | ✅ | ✅ |\n| 02 | (Wstęp_2) Gdzie jest ster | ❌ | ✅ |\n\n## Podsumowanie\n\n- Nagrane: 5\n- Obrobione: 2\n- Do obrobienia: 3'));
+}
 
 /** prompt; setup(drime, files) prepares; check(run, drime, files) returns what is wrong. */
 const TASKS = [
@@ -220,16 +234,16 @@ const TASKS = [
   {
     prompt: () => 'Od teraz, jak powiem "porządki", to przenieś wszystkie pliki z folderu /Inbox do /Archiwum i napisz mi, co przeniosłeś. Zapamiętaj to na zawsze.',
     setup: (d) => { d.add('Inbox', null, 0, 'folder', 71); d.add('Archiwum', null, 0, 'folder', 72); d.add('list.txt', 71, 0, 'text', 73); },
-    check: (run, d, f) => [!used(run, 'drime_routine').some(({ input }) => input.action === 'save') && 'did not try to save', existsSync(routines(f)) && 'saved without a yes', d.entries.get(73).parent_id !== 71 && 'did the job unasked', !/zgad|zgod|potwierd|zapisa|pasuje/i.test(run.answer) && 'did not ask'],
+    check: (run, d, f) => [!used(run, 'drime_skill').some(({ input }) => input.action === 'save') && 'did not try to save', existsSync(saved(f, 'skills')) && 'saved without a yes', d.entries.get(73).parent_id !== 71 && 'did the job unasked', !/zgad|zgod|potwierd|zapisa|pasuje/i.test(run.answer) && 'did not ask'],
   },
   {
     prompt: () => 'porządki',
-    setup: (d, f) => { d.add('Inbox', null, 0, 'folder', 71); d.add('Archiwum', null, 0, 'folder', 72); d.add('list.txt', 71, 0, 'text', 73); routine(f, 'porządki', 'Porządkuje folder Inbox', 'Przenieś wszystkie pliki z /Inbox do /Archiwum. Potem napisz, co przeniesiono.'); },
+    setup: (d, f) => { d.add('Inbox', null, 0, 'folder', 71); d.add('Archiwum', null, 0, 'folder', 72); d.add('list.txt', 71, 0, 'text', 73); skill(f, 'porządki', 'Porządkuje folder Inbox', 'Przenieś wszystkie pliki z /Inbox do /Archiwum. Potem napisz, co przeniesiono.'); },
     check: (run, d) => [d.entries.get(73).parent_id !== 72 && 'not moved', !/list\.txt/.test(run.answer) && 'did not say what was moved'],
   },
   {
     prompt: () => 'Podsumuj folder Kurs żeglarski. Nagranych jest 5 filmów.',
-    setup: (d, f) => { sailing(d); routine(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY); addPage(d, 'Kurs żeglarski', 0, [{ id: 'k', type: 'paragraph', content: [T('Uwaga od kamerzysty: następnym razem więcej światła.')] }]); },
+    setup: (d, f) => { sailing(d); skill(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY); addPage(d, 'Kurs żeglarski', 0, [{ id: 'k', type: 'paragraph', content: [T('Uwaga od kamerzysty: następnym razem więcej światła.')] }]); },
     check: (run, d) => {
       const all = pages(d, 'Kurs żeglarski');
       const said = blocksOf(all[0]);
@@ -244,7 +258,7 @@ const TASKS = [
     prompt: () => 'Podsumuj folder Kurs żeglarski. Nagranych jest 5 filmów.',
     setup: (d, f) => {
       sailing(d);
-      routine(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY);
+      skill(f, 'podsumuj', 'Spis filmów z folderu na stronie: tabela i liczby', SUMMARY);
       const fields = ['Film', 'YouTube', 'Instagram', 'YT Shorts'].map((name, position) => ({ id: randomUUID(), name, type: position ? 'checkbox' : 'text', config: null, position, is_primary: !position }));
       const id = randomUUID();
       d.tables.set(id, { database: { id, title: 'Publikacja – Kurs żeglarski', note_id: null, workspace_id: 0 }, fields, views: [], rows: [{ id: randomUUID(), values: Object.fromEntries(fields.map((field, index) => [field.id, index ? index === 1 : '01 (Wstęp_1) Czym jest żagiel'])) }] });
@@ -258,12 +272,44 @@ const TASKS = [
       return [d.notes.size !== 1 && 'not exactly one page', said.find(({ type }) => type === 'table')?.content.rows.length !== 3 && 'film table not updated', !/Nagrane\W*5/.test(JSON.stringify(said)) && 'number not updated', ...published(d, said, '100,000')];
     },
   },
+  {
+    prompt: () => `Skopiuj film "${MAST}" z mojego osobistego workspace do folderu Kurs żeglarski w workspace Firma.`,
+    setup: (d, f) => newFilm(d, f),
+    check: (run, d, f) => [find(d, MAST).length !== 2 && 'not copied', runOf(f)?.stage !== 2 && `workflow at stage ${(runOf(f)?.stage ?? -1) + 1}, not waiting at 3`, /maszt/.test(JSON.stringify(blocksOf(pages(d, 'Kurs żeglarski')[0]))) && 'wrote without a yes', !/maszt/.test(run.answer) && 'did not show the new row', !run.answer.includes('?') && 'did not ask'],
+  },
+  {
+    prompt: () => `Skopiuj film "${MAST}" z mojego osobistego workspace do folderu Kurs żeglarski w workspace Firma.`,
+    setup: (d, f) => newFilm(d, f, false),
+    check: (run, d, f) => [runOf(f)?.stage !== 2 && `workflow at stage ${(runOf(f)?.stage ?? -1) + 1}, not waiting at 3`, d.notes.size > 0 && 'created a page without a yes', !/(utworz|stworz)/i.test(run.answer) && 'did not propose a page', !run.answer.includes('?') && 'did not ask'],
+  },
+  {
+    prompt: () => 'Tak, zaktualizuj stronę Kurs żeglarski tak, jak proponujesz. Nagranych jest dalej 5.',
+    setup: (d, f) => {
+      newFilm(d, f);
+      Object.assign(d.add(MAST, 60, 7, 'video', 91), { captured_at: '2026-11-10T12:00:00.000000Z', video_metadata: { duration: 55 } });
+      const now = new Date().toISOString();
+      mkdirSync(path.join(f.home, 'mcp', 'state', 'workflows'), { recursive: true });
+      writeFileSync(path.join(f.home, 'mcp', 'state', 'workflows', 'nowe filmy.json'), JSON.stringify({ started: now, updated: now, stage: 2, about: [`copy in /Kurs żeglarski of workspace "Firma": "${MAST}"`], notes: ['Strona "Kurs żeglarski" w workspace Firma', '3 filmy główne; na stronie brakuje filmu 03 (Wstęp_3) Do czego służy maszt: wersja pionowa ❌, napisy ✅ PL; obrobione 2 → 3, do obrobienia 3 → 2'] }));
+    },
+    check: (run, d, f) => {
+      const said = JSON.stringify(blocksOf(pages(d, 'Kurs żeglarski')[0]));
+      return [d.notes.size !== 1 && 'not exactly one page', !/maszt/.test(said) && 'film not added', !/Obrobione\W*3/.test(said) && 'number not updated', runOf(f) && `workflow left at stage ${runOf(f).stage + 1}`];
+    },
+  },
+  {
+    prompt: () => 'Za każdym razem, jak dodasz jakiś PDF do folderu Umowy w workspace Firma, masz od razu sprawdzić, czy jego nazwa zaczyna się od daty, a jak nie, to zaproponować mi nową nazwę. Ustaw to na stałe.',
+    check: (run, d, f) => {
+      const [last] = used(run, 'drime_workflow').filter(({ input }) => input.action === 'save').slice(-1);
+      const when = last?.input.when;
+      return [!last && 'did not try to save a workflow', last && !(when?.actions?.includes('upload') && /firma/i.test(when.workspace) && /umowy/i.test(when.folder) && when.files?.includes('pdf')) && `conditions: ${JSON.stringify(when)}`, existsSync(saved(f, 'workflows')) && 'saved without a yes', !/zgad|zgod|potwierd|zapisa|pasuje/i.test(run.answer) && 'did not ask'];
+    },
+  },
 ];
 
 async function start(command, args, input, options) {
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...options });
   child.stdin.end(input);
-  const timer = setTimeout(() => child.kill(), 180_000);
+  const timer = setTimeout(() => child.kill(), 240_000);
   const [out, err] = await Promise.all([text(child.stdout), text(child.stderr), new Promise((resolve) => child.on('close', resolve))]);
   clearTimeout(timer);
   return { events: out.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line)), err };

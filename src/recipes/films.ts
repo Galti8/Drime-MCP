@@ -4,24 +4,19 @@ import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import type { Check } from '../registry/types.ts';
 import type { Envelope } from '../result/envelope.ts';
-import type { Call } from '../result/execute.ts';
+import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
-import { getEntry, listFolder, resolve, resolveFolder, type Entry, type Found, type Ref } from './path.ts';
+import { filesBelow, getEntry, resolve, resolveFolder, type Entry, type Found, type Placed, type Ref } from './path.ts';
 import { clock, guessLanguage, keyOf, parseCues, problemsOf, sameCues, sameName, splitLanguage, spoken, type Cue } from './subtitles.ts';
+import { remind } from './workflows.ts';
 import { workspaceName } from './workspaces.ts';
 
-const MAX_FOLDERS = 100;
 const PER_CALL = 50;
 const PARALLEL = 4;
 /** The limit of the Drime app. */
 const MAX_BYTES = 2 * 1024 * 1024;
 
-interface Placed {
-  entry: Entry;
-  /** Path below the asked folder, "" for the folder itself. */
-  folder: string;
-}
 interface Subtitles extends Placed {
   language?: string;
   cues: Cue[];
@@ -47,23 +42,9 @@ const stem = ({ entry }: Placed) => path.parse(entry.name).name;
 const isSubtitles = (entry: Entry) => /\.(srt|vtt)$/i.test(entry.name);
 
 async function collect(client: DrimeClient, top: Found, signal: AbortSignal): Promise<{ films: Placed[]; subtitles: Placed[]; cut: boolean }> {
-  const films: Placed[] = [];
-  const subtitles: Placed[] = [];
-  const queue = [{ id: top.id, folder: '' }];
-  let cut = false;
-  for (const [index, { id, folder }] of queue.entries()) {
-    if (index === MAX_FOLDERS) {
-      cut = true;
-      break;
-    }
-    const { items, truncated } = await listFolder(client, { id, workspaceId: top.workspaceId }, signal);
-    cut ||= truncated;
-    for (const entry of items) {
-      if (entry.type === 'folder') queue.push({ id: entry.id, folder: folder ? `${folder}/${entry.name}` : entry.name });
-      else if (entry.type === 'video') films.push({ entry, folder });
-      else if (isSubtitles(entry)) subtitles.push({ entry, folder });
-    }
-  }
+  const { files, cut } = await filesBelow(client, top, signal);
+  const films = files.filter(({ entry }) => entry.type === 'video');
+  const subtitles = files.filter(({ entry }) => entry.type !== 'video' && isSubtitles(entry));
   const order = new Intl.Collator('pl', { numeric: true });
   const byName = (a: Placed, b: Placed) => order.compare(a.folder, b.folder) || order.compare(a.entry.name, b.entry.name);
   return { films: films.sort(byName), subtitles: subtitles.sort(byName), cut };
@@ -184,14 +165,16 @@ export interface LinkInput {
 }
 
 /** Links subtitle files to films. Nothing that is already linked is changed, and doubtful files are left for the user to decide. */
-export async function linkSubtitles({ client, mcp }: Call, { folder, pairs, languages, defaultLanguage, workspace }: LinkInput): Promise<Envelope> {
+export async function linkSubtitles(call: Call, { folder, pairs, languages, defaultLanguage, workspace }: LinkInput): Promise<Reply> {
+  const { client, mcp } = call;
   const { signal } = mcp.mcpReq;
   if ((folder === undefined) === (pairs === undefined)) throw new DrimeError('BAD_INPUT', 'Give either folder or pairs');
+  let top: Found | undefined;
   const jobs: Array<{ film: Placed; files: Placed[]; language?: string }> = [];
   let withoutFilm: string[] = [];
   let cut = false;
   if (folder !== undefined) {
-    const found = await collect(client, await resolveFolder(client, folder, workspace, signal), signal);
+    const found = await collect(client, (top = await resolveFolder(client, folder, workspace, signal)), signal);
     const matched = match(found.films, found.subtitles);
     ({ withoutFilm } = matched);
     ({ cut } = found);
@@ -201,6 +184,7 @@ export async function linkSubtitles({ client, mcp }: Call, { folder, pairs, lang
       const [film, file] = [await resolve(client, pair.film, workspace, signal), await resolve(client, pair.subtitles, workspace, signal)];
       if (film.entry?.type !== 'video') throw new DrimeError('BAD_INPUT', `${JSON.stringify(pair.film)} is not a film`);
       if (!file.entry || !isSubtitles(file.entry)) throw new DrimeError('BAD_INPUT', `${JSON.stringify(pair.subtitles)} is not an .srt or .vtt file`);
+      top ??= { id: film.entry.parent_id ?? null, workspaceId: film.workspaceId, isFolder: true };
       jobs.push({ film: { entry: film.entry, folder: '' }, files: [{ entry: file.entry, folder: '' }], language: pair.language });
     }
   }
@@ -266,10 +250,12 @@ export async function linkSubtitles({ client, mcp }: Call, { folder, pairs, lang
   ];
   const status = failed.length === 0 ? (added.length > 0 || left.length === 0 ? 'done' : 'skipped') : added.length > 0 ? 'partial' : 'failed';
   journal(status, failed.length === 0);
-  return {
+  const answer: Envelope = {
     status, action: 'drime_subtitles', verified: { passed: failed.length === 0, checks },
     result: { linked: added, alreadyLinked: already, ...(left.length ? { leftOut: left } : {}), ...(withoutFilm.length ? { subtitlesWithoutFilm: withoutFilm } : {}), ...(failed.length ? { failed } : {}) },
     warnings: warnings.length ? warnings : undefined,
     next: left.length || withoutFilm.length ? 'Tell the user what was left out and why. After the user decides, link such a file with "pairs".' : failed.length ? 'Look at the film with drime_films before trying again.' : undefined,
   };
+  const { workspaceId, id } = top!;
+  return remind(call, answer, { action: 'subtitles', workspaceId, folder: id, items: added.length ? jobs.map(({ film }) => film.entry) : [] });
 }

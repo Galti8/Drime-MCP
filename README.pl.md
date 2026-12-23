@@ -56,9 +56,18 @@ Gdy pliku nie ma w domyślnym workspace'ie, agent pyta, zanim zajrzy do pozosta�
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | strony razem z wyglądem jako Markdown: ramki, kolumny, tabele, kolory, ikona, okładka; cofanie; kopiowanie między workspace'ami. Stan strony sprzed ostatniej zmiany zostaje na Twoim komputerze w `state/pages` |
 | `drime_films`, `drime_subtitles` | filmy z folderu z datami, długością, wypowiadanym tekstem i błędami w napisach; podłączanie plików .srt/.vtt do właściwych filmów |
 | `drime_table_read`, `drime_table_write` | tabele (bazy) na stronach: odczyt, odhaczanie, wypełnianie, nowe wiersze i tabele. Bez cofania; odpowiedź podaje poprzednie wartości |
-| `drime_routine` | Twoje własne czynności: raz tłumaczysz, jak coś robić, agent to zapisuje, a potem wystarczy nazwa. Zapis po Twojej zgodzie, jako pliki Markdown w `routines` w folderze ustawień (pokazuje go `drime_status`); możesz je też edytować ręcznie |
+| `drime_skill` | **Drime Skills**, Twoje własne czynności: raz tłumaczysz, jak coś robić, agent to zapisuje, a potem wystarczy nazwa |
+| `drime_workflow` | **Drime workflow**: etapy, które ruszają same po określonej pracy, np. „po dodaniu filmów w workspace X sprawdź ich podsumowanie”. Opis niżej |
 | `drime_prefs`, `drime_history` | Twoje ustawienia; zmiany zrobione przez serwer w ostatnich 30 dniach |
 | `drime_find`, `drime_describe`, `drime_run` | cała reszta: udostępnianie osobom, tagi, komentarze, wersje, notatki, workspace'y, konwersja, śledzenie |
+
+### Drime Skills i Drime workflow
+
+To zwykłe pliki Markdown w folderze ustawień (pokazuje go `drime_status`), w `skills` i `workflows`. Zapis następuje dopiero po Twojej zgodzie, a pliki możesz też edytować i przekazywać ręcznie.
+
+- **Skill** to czynność, o którą prosisz po nazwie. **Workflow** ma warunki (workspace, folder, rodzaj pracy, rodzaj plików) i etapy. Gdy praca wykonana przez ten serwer pasuje, odpowiedź przypomina agentowi pierwszy etap, a każdy odhaczony etap podaje następny. Niedokończony workflow czeka na kolejną sesję.
+- Serwer widzi tylko pracę wykonaną przez siebie, a nie to, co ludzie robią w aplikacji Drime.
+- Nie musisz niczego pisać: powiedz, co ma się dziać i kiedy. Serwer ma dla agenta instrukcję i wzory, do przeczytania także tutaj (po angielsku): [skills](guide/skills.md), [workflow](guide/workflows.md), [wzory](guide/templates).
 
 Część funkcji używa adresów, których Drime nie opisuje w dokumentacji. Każdą sprawdzono na prawdziwym koncie, ale Drime może je zmienić bez uprzedzenia.
 

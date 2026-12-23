@@ -145,3 +145,10 @@
 ### „Podsumuj”: tabela publikacji (2026-12-23)
 - Decyzja użytkownika: bez dat dodania na stronie; pod tabelą filmów druga tabela z polami YouTube, Instagram, YT Shorts dla pracownika.
 - Aktualizacja dopisuje tylko brakujące filmy i nie rusza odhaczeń (zadanie agenta 25). Kod serwera bez zmian, zmieniona tylko zapisana czynność.
+
+### Drime Skills, Drime workflow, szerokości kolumn (2026-12-23)
+- Własne czynności nazywają się „Drime Skills” (`drime_skill`), doszły „Drime workflow” (`drime_workflow`, razem 26 narzędzi). Zasady: PLAN F6c. Zapisane czynności przeniesione z `routines` do `skills`.
+- W ustawieniach użytkownika zapisany workflow: po dodaniu filmów w jego workspace sprawdź podsumowanie serii i zaproponuj aktualizację lub utworzenie.
+- Szerokości sprawdzone w stylach aplikacji i na stronie próbnej; ręcznie ustawione zostały zachowane.
+- Testy lokalne 152/152, na żywo wszystkie zielone, zadania agenta (Haiku) 22-29 zaliczone. Wznowienie w nowej sesji udawało się raz na dwa razy; po przypomnieniu w pierwszej odpowiedzi 3 z 3.
+- **Następny krok:** Claude Desktop, agent w OpenCode, F9.

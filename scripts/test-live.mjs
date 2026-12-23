@@ -187,6 +187,15 @@ try {
     await done('drime_run', { id: 'subtitles.delete', params: { entryId: film, trackId }, confirm: true });
     return row.linkedSubtitles;
   });
+  await check('a workflow starts after an upload into its folder, and its last tick ends it', async () => {
+    const name = 'test';
+    await done('drime_workflow', { action: 'save', name, description: 'test', when: { actions: ['upload'], workspace: 'personal', folder: `/${FOLDER}`, files: ['text'] }, stages: [{ title: 'Look', steps: 'Look at it' }], confirm: true });
+    const { workflows } = await done('drime_upload', { text: 'x', name: 'workflow.txt', destination: at('Łódź/B'), workspace: 'personal' });
+    need(workflows?.[0].do === 'Look at it', 'not started');
+    need((await done('drime_workflow', { action: 'done', name, stage: 1, note: 'ok' })).result.finished, 'not finished');
+    await done('drime_workflow', { action: 'delete', name, confirm: true });
+    return workflows[0].about;
+  });
   await check('table on a page: create, tick, read, delete', async () => {
     const title = `_drime-mcp-test ${randomUUID().slice(0, 8)}`;
     const { id: page } = (await done('drime_page_write', { title, markdown: 'Filmy', workspace: 'personal' })).result;
@@ -194,6 +203,9 @@ try {
     const columns = [{ name: 'Film', type: 'text' }, { name: 'YouTube', type: 'checkbox' }, { name: 'Data', type: 'date' }, { name: 'Czas', type: 'number' }, { name: 'Stan', type: 'select', options: ['Do zrobienia', 'Gotowe'] }, { name: 'Tagi', type: 'multi_select', options: ['a', 'b'] }];
     const { id: table } = (await done('drime_table_write', { create: { title, page, columns }, add: [{ Film: 'Żagiel', Data: '2026-11-06', Czas: 62.5, Stan: 'Do zrobienia', Tagi: ['a', 'b'] }, { Film: 'Ster' }] })).result;
     id.tables.push(table);
+    const { fields, views } = await direct.request({ path: `/v1/note-databases/${table}` });
+    const width = (name) => views[0].config.column_widths?.[fields.find((field) => field.name === name).id];
+    need(width('Film') >= 280 && width('YouTube') < 130, `widths: ${JSON.stringify(views[0].config)}`);
     await done('drime_table_write', { table: title, workspace: 'personal', update: [{ row: 'zagiel', set: { YouTube: true, Stan: 'Gotowe', Czas: null } }] });
     const { rows } = (await done('drime_table_read', { table: page })).result;
     need(JSON.stringify(rows.map(({ id, ...row }) => row)[0]) === JSON.stringify({ Film: 'Żagiel', YouTube: true, Data: '2026-11-06', Czas: null, Stan: 'Gotowe', Tagi: ['a', 'b'] }), JSON.stringify(rows));

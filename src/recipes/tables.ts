@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { fitItems } from '../format/shape.ts';
 import { DrimeError } from '../http/errors.ts';
+import { gridWidths } from '../pages/widths.ts';
 import { fold } from '../registry/search.ts';
 import type { Check } from '../registry/types.ts';
 import type { Envelope } from '../result/envelope.ts';
-import type { Call } from '../result/execute.ts';
+import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
 import { blocksOf, editable, findPage, linkTo, place, put, UUID } from './pages.ts';
+import { remind } from './workflows.ts';
 
 type Item = Record<string, any>;
 interface Table {
@@ -16,6 +18,7 @@ interface Table {
   noteId: string | null;
   workspaceId: number;
   fields: Item[];
+  views: Item[];
 }
 /** What a person writes or reads in a cell. */
 export type Cell = string | number | boolean | string[] | null;
@@ -31,8 +34,8 @@ const request = ({ client, mcp }: Call, method: 'GET' | 'POST' | 'PUT', path: st
   client.request({ method, path: `${BASE}${path}`, body, query, idempotent: method !== 'POST', signal: mcp.mcpReq.signal }) as Promise<Item>;
 
 async function openTable(call: Call, id: string): Promise<Table> {
-  const { database, fields } = await request(call, 'GET', `/${id}`);
-  return { id, title: database!.title, noteId: database!.note_id ?? null, workspaceId: database!.workspace_id ?? 0, fields: (fields as Item[]).filter((field) => !field.deleted_at).sort((a, b) => a.position - b.position) };
+  const { database, fields, views } = await request(call, 'GET', `/${id}`);
+  return { id, title: database!.title, noteId: database!.note_id ?? null, workspaceId: database!.workspace_id ?? 0, fields: (fields as Item[]).filter((field) => !field.deleted_at).sort((a, b) => a.position - b.position), views: views ?? [] };
 }
 
 /** By title or id, or by the page when there is only one table on it. */
@@ -174,16 +177,28 @@ async function createTable(call: Call, { title, page, columns }: NewTable, works
   return openTable(call, database.id);
 }
 
-export const writeTable = (call: Call, input: TableInput): Promise<Envelope> => inTurn('pages', () => writeNow(call, input));
+/** Room for the names of the rows, little for ticks and numbers. Widths that are set already stay. Only looks, so a failure does no harm. */
+async function fitColumns(call: Call, table: Table, rows: Item[]): Promise<void> {
+  const wanted = gridWidths(table.fields as Parameters<typeof gridWidths>[0], rows.map(({ values }) => String(values?.[titleField(table).id] ?? '')));
+  for (const view of table.views.filter(({ type, deleted_at }) => type === 'grid' && !deleted_at)) {
+    const now = view.config?.column_widths ?? {};
+    if (Object.keys(wanted).every((id) => now[id])) continue;
+    await request(call, 'PUT', `/${table.id}/views/${view.id}`, { config: { ...view.config, column_widths: { ...wanted, ...now } } }).catch((error) => {
+      if (!(error instanceof DrimeError)) throw error;
+    });
+  }
+}
 
-async function writeNow(call: Call, { table: wanted, create, update = [], add = [], workspace }: TableInput): Promise<Envelope> {
+export const writeTable = (call: Call, input: TableInput): Promise<Reply> => inTurn('pages', () => writeNow(call, input));
+
+async function writeNow(call: Call, { table: wanted, create, update = [], add = [], workspace }: TableInput): Promise<Reply> {
   if ((wanted === undefined) === (create === undefined)) throw new DrimeError('BAD_INPUT', 'Give either table (an existing one) or create (a new one)');
   if (create && update.length) throw new DrimeError('BAD_INPUT', 'A new table has no rows to update; use add');
   if (!create && update.length + add.length === 0) throw new DrimeError('BAD_INPUT', 'Nothing to change. Give update or add');
   const started = Date.now();
   if (create) {
     // The values are checked before anything is made, against the table as it will be.
-    const plan = { id: '', title: create.title, noteId: null, workspaceId: 0, fields: create.columns.map(({ name, type, options }) => ({ id: name, name, type, config: { options: options?.map((option) => ({ id: option, name: option })) } })) };
+    const plan = { id: '', title: create.title, noteId: null, workspaceId: 0, views: [], fields: create.columns.map(({ name, type, options }) => ({ id: name, name, type, config: { options: options?.map((option) => ({ id: option, name: option })) } })) };
     for (const row of add) valuesFor(plan, row);
   }
   const table = create ? await createTable(call, create, workspace) : await findTable(call, wanted!, workspace);
@@ -212,6 +227,7 @@ async function writeNow(call: Call, { table: wanted, create, update = [], add = 
   } catch (problem) {
     if (!(problem instanceof DrimeError)) throw problem;
   }
+  if (now && (expected.length > 0 || create)) await fitColumns(call, table, now);
   const text = (value: unknown) => JSON.stringify(typeof value === 'number' ? String(value) : (value ?? null));
   const good = now && expected.filter(({ id, values }) => {
     const row = now.find((one) => one.id === id);
@@ -222,7 +238,7 @@ async function writeNow(call: Call, { table: wanted, create, update = [], add = 
   const status = passed === null ? 'uncertain' : passed && !error ? 'done' : expected.length > 0 || create ? 'partial' : 'failed';
   record(create ? 'table.create' : 'table.write', { name: table.title, rows: expected.length }, started, status, passed);
   const nameOfRow = (row: Item) => row.values?.[titleField(table).id];
-  return {
+  const answer: Envelope = {
     status, action: 'drime_table_write', verified: { passed, checks },
     result: {
       table: table.title, id: table.id, ...(table.noteId ? { page: linkTo(table.noteId) } : {}), changed: changes.length ? `${changes.length} rows` : undefined, added: fresh.length || undefined,
@@ -232,4 +248,5 @@ async function writeNow(call: Call, { table: wanted, create, update = [], add = 
     warnings: error ? [`Drime stopped after ${done}: ${error.message}`] : undefined,
     next: status === 'done' ? undefined : 'Read the table before you send anything again: some rows may be changed already.',
   };
+  return remind(call, answer, { action: 'table', workspaceId: table.workspaceId, items: [{ name: table.title }] });
 }

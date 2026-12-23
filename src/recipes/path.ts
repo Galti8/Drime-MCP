@@ -35,6 +35,41 @@ export async function listFolder(client: DrimeClient, folder: Pick<Found, 'id' |
   return { items: items as Entry[], truncated };
 }
 
+/** Names from the main folder down to this one. */
+export async function pathNames(client: DrimeClient, folder: number | null, signal?: AbortSignal): Promise<string[]> {
+  if (folder === null) return [];
+  const { hash } = await getEntry(client, folder, signal);
+  const { path } = (await client.request({ path: `/folders/${encodeURIComponent(hash)}/path`, signal })) as { path: Entry[] };
+  return path.map(({ name }) => name);
+}
+
+/** An entry and the path of its folder below the asked one, "" for that folder itself. */
+export interface Placed {
+  entry: Entry;
+  folder: string;
+}
+const MAX_FOLDERS = 100;
+
+/** All files in a folder and its subfolders. `cut` when there was too much to look through. */
+export async function filesBelow(client: DrimeClient, top: Pick<Found, 'id' | 'workspaceId'>, signal?: AbortSignal): Promise<{ files: Placed[]; cut: boolean }> {
+  const files: Placed[] = [];
+  const queue = [{ id: top.id, folder: '' }];
+  let cut = false;
+  for (const [index, { id, folder }] of queue.entries()) {
+    if (index === MAX_FOLDERS) {
+      cut = true;
+      break;
+    }
+    const { items, truncated } = await listFolder(client, { id, workspaceId: top.workspaceId }, signal);
+    cut ||= truncated;
+    for (const entry of items) {
+      if (entry.type === 'folder') queue.push({ id: entry.id, folder: folder ? `${folder}/${entry.name}` : entry.name });
+      else files.push({ entry, folder });
+    }
+  }
+  return { files, cut };
+}
+
 /** Replaces "@name" with the saved place; `kind` says which sort of place is expected. */
 export function expandPlace(ref: string, kind: 'drime' | 'local'): string {
   if (!ref.startsWith('@')) return ref;

@@ -12,12 +12,13 @@ import { progressReporter } from '../mcp/progress.ts';
 import { fold } from '../registry/search.ts';
 import type { Check, OpContext } from '../registry/types.ts';
 import type { Envelope } from '../result/envelope.ts';
-import type { Call } from '../result/execute.ts';
+import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
 import { settle } from '../result/verify.ts';
 import { expandPlace, getEntry, listFolder, nameTaken, resolveFolder, type Entry, type Found, type Ref } from './path.ts';
 import { uploadFolder } from './upload-folder.ts';
+import { remind } from './workflows.ts';
 import { workspaceName } from './workspaces.ts';
 
 export interface UploadInput {
@@ -229,7 +230,7 @@ function localFolder(localPath: string | undefined): string | undefined {
   return statSync(real, { throwIfNoEntry: false })?.isDirectory() ? real : undefined;
 }
 
-export async function upload(call: Call, input: UploadInput): Promise<Envelope> {
+export async function upload(call: Call, input: UploadInput): Promise<Reply> {
   const { client, mcp } = call;
   const signal = mcp.mcpReq.signal;
   const prefs = readPrefs();
@@ -258,7 +259,10 @@ export async function upload(call: Call, input: UploadInput): Promise<Envelope> 
         name = freeName(name, names);
       }
       const full = (input.verify ?? prefs.verify) === 'full';
-      if (!source) return await uploadFolder(call, top!, folder, name, full, where, warnings);
+      if (!source) {
+        const sent = await uploadFolder(call, top!, folder, name, full, where, warnings);
+        return await remind(call, sent, { action: 'upload', workspaceId: folder.workspaceId, folder: folder.id, items: [{ id: (sent.result as { id: number }).id, name, type: 'folder' }] });
+      }
 
       const started = Date.now();
       const target: Target = { client, folder, name, signal };
@@ -284,10 +288,11 @@ export async function upload(call: Call, input: UploadInput): Promise<Envelope> 
         const passed = checks.every(({ ok }) => ok);
         const status = passed ? 'done' : 'partial';
         journal(status, entry, passed);
-        return {
+        const answer: Envelope = {
           status, action: 'upload', verified: { passed, checks }, result: { ...where, file: compactEntry(entry) }, warnings: warnings.length > 0 ? warnings : undefined,
           next: passed ? undefined : `"${name}" was sent, but the check does not agree. Look at it before sending it again.`,
         };
+        return await remind(call, answer, { action: 'upload', workspaceId: folder.workspaceId, folder: folder.id, items: [entry] });
       } catch (error) {
         journal(signal.aborted ? (entry ? 'uncertain' : 'cancelled') : error instanceof DrimeError ? error.code : 'error', entry);
         throw error;

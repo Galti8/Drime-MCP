@@ -56,9 +56,18 @@ When a file is not in your default workspace, the agent asks before it looks in 
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | pages with their layout as Markdown: boxes, columns, tables, colours, icon, cover; undo; copying between workspaces. The state before the last change of each page is kept on your computer in `state/pages` |
 | `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them and mistakes in their subtitles; links .srt/.vtt files to the right films |
 | `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows, create. No undo; the answer has the old values |
-| `drime_routine` | your own routines: explain once how a job has to be done, let the agent save it, then call it by its name. Saved after your yes as Markdown files in `routines` in the settings folder (`drime_status` shows it), where you can also edit them |
+| `drime_skill` | **Drime Skills**, your own ways of doing jobs: explain once, let the agent save it, then call it by its name |
+| `drime_workflow` | **Drime workflow**: stages that start by themselves after certain work, for example "after new films in workspace X, check their summary". See below |
 | `drime_prefs`, `drime_history` | your settings; what this server changed in the last 30 days |
 | `drime_find`, `drime_describe`, `drime_run` | everything else: sharing with people, tags, comments, versions, notes, workspaces, conversion, tracking |
+
+### Drime Skills and Drime workflow
+
+Both are plain Markdown files in your settings folder (`drime_status` shows it), in `skills` and `workflows`. They are saved only after your yes, and you can edit or share them by hand.
+
+- A **skill** is a job you ask for by its name. A **workflow** has conditions (workspace, folder, kind of work, kind of files) and stages. When work done through this server fits, the answer reminds the agent of the first stage; each stage it ticks off gives the next one. An unfinished workflow waits for the next session.
+- Only work done through this server is noticed, not what people do in the Drime app.
+- You do not have to write anything: say what should happen and when. The server has a guide and templates for the agent, also readable here: [skills](guide/skills.md), [workflows](guide/workflows.md), [templates](guide/templates).
 
 Some operations use addresses that Drime does not document. Each was tried on a real account, but Drime may change them without notice.
 

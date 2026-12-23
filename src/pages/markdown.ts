@@ -1,6 +1,7 @@
 // Drime pages are lists of blocks (BlockNote). Models read and write them as Markdown with a few additions, described in FORMAT.
 import { Lexer, type Token, type Tokens } from 'marked';
 import { DrimeError } from '../http/errors.ts';
+import { pageWidths } from './widths.ts';
 
 export type Block = Record<string, any>;
 type Inline = Record<string, any>;
@@ -310,7 +311,8 @@ function readTable(table: Tokens.Table, reader: Reader): Block {
   };
   const hasHeader = table.header.some(({ text }) => text.trim());
   const rows = [...(hasHeader ? [table.header] : []), ...table.rows].map((row) => ({ cells: row.map(cell) }));
-  return { type: 'table', content: { type: 'tableContent', columnWidths: table.header.map(() => null), ...(hasHeader ? { headerRows: 1 } : {}), rows } };
+  const widths = pageWidths(rows.map(({ cells }) => cells.map(({ content }) => plain(content))), hasHeader);
+  return { type: 'table', content: { type: 'tableContent', columnWidths: widths, ...(hasHeader ? { headerRows: 1 } : {}), rows } };
 }
 
 function readPlain(source: string, reader: Reader): Block[] {

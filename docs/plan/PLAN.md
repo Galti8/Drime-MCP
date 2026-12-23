@@ -488,10 +488,19 @@ Cel: agent przegląda folder filmów, sprawdza i podłącza napisy, robi podsumo
 
 ### F6b. Własne czynności użytkownika (wymaganie użytkownika; ZROBIONE 2026-12-22)
 Serwer daje podstawy, a sposoby pracy konkretnej osoby („podsumuj”, „porządki”) nie trafiają do kodu, tylko do jej ustawień.
-- `drime_routine` (list, get, save, delete): instrukcje dla agenta, jeden plik Markdown na czynność w `<config>/routines`.
+- Oficjalna nazwa od 2026-12-23: **Drime Skills**. `drime_skill` (list, get, save, delete, guide): instrukcje dla agenta, jeden plik Markdown na czynność w `<config>/skills`.
 - Nazwy i opisy są w instrukcjach serwera i w `drime_status`, więc każda sesja je zna.
 - Zapis i usunięcie za zgodą, po pokazaniu całej treści: późniejsze sesje będą jej słuchać. Czynność nie zastępuje zgody na usuwanie.
 - Czynność to opis kroków, a nie program. Kroki bez udziału modelu: dopiero gdy okażą się potrzebne.
+
+### F6c. Drime workflow i szerokości kolumn (wymaganie użytkownika; ZROBIONE 2026-12-23)
+- `drime_workflow` (list, get, done, start, stop, save, delete, guide): warunki i etapy, jeden plik Markdown na workflow w `<config>/workflows`; przebieg w `<state>/workflows`.
+- Warunki: rodzaj pracy, workspace, folder z podfolderami, rodzaj plików. `remind` sprawdza je po każdej udanej zmianie i dopisuje do odpowiedzi `workflows` oraz `next`. Błąd workflow nie psuje samej pracy.
+- Jeden przebieg na workflow: kolejna pasująca praca dołącza do otwartego, więc workflow nie uruchamia sam siebie. Po 12 h bez ruchu nowa praca zaczyna od etapu 1 i pamięta poprzednie miejsca.
+- Odhaczenie wymaga numeru otwartego etapu i notatki. Pierwsza odpowiedź w nowej sesji mówi o niedokończonym przebiegu (do 7 dni).
+- Granica: serwer nie widzi pracy w aplikacji Drime ani pojedynczych operacji przez `drime_run` poza przenoszeniem i kopiowaniem.
+- Dokumentacja i wzory z polami `{{workspace}}` do uzupełnienia: `guide/`, podawane przez akcję `guide`.
+- Szerokości (`src/pages/widths.ts`), zawsze i bez parametrów: kolumny z liczbą lub polem do odhaczania tylko na nazwę, główna nazwa dostaje resztę. Szerokości ustawione przez człowieka zostają.
 
 ### F7. Klienci i dokumentacja (≈ 1 dzień)
 - README (EN) + README.pl.md: czym jest, instalacja (`npx -y drime-mcp setup`), utworzenie tokenu z minimalnymi uprawnieniami,

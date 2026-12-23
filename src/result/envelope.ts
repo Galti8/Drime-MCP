@@ -1,5 +1,6 @@
 import type { CallToolResult, InputRequiredResult } from '@modelcontextprotocol/server';
 import { DrimeError } from '../http/errors.ts';
+import { leftOpen } from '../recipes/workflows.ts';
 import type { Check } from '../registry/types.ts';
 
 /** The same answer shape for every action (ADR-0009 pt 1), so the model sees at once whether it worked. */
@@ -11,6 +12,8 @@ export interface Envelope {
   result?: unknown;
   error?: unknown;
   warnings?: string[];
+  /** Workflows of the user that this work started or that are open. */
+  workflows?: unknown[];
   next?: string;
 }
 
@@ -26,12 +29,18 @@ export function failure(action: string, error: unknown): CallToolResult {
   return toResult({ status, action, error, next: error.next });
 }
 
+function withLeftOpen(reply: Envelope): Envelope {
+  const open = reply.action === 'drime_workflow' ? undefined : leftOpen();
+  return open ? { ...reply, next: [reply.next, open].filter(Boolean).join(' ') } : reply;
+}
+
 /** Runs a tool and turns its outcome, or its DrimeError, into the common answer. */
 export async function respond(action: string, work: () => Promise<Envelope | InputRequiredResult>): Promise<CallToolResult | InputRequiredResult> {
   try {
     const reply = await work();
-    return 'action' in reply && 'status' in reply ? toResult(reply as Envelope) : (reply as InputRequiredResult);
+    return 'action' in reply && 'status' in reply ? toResult(withLeftOpen(reply as Envelope)) : (reply as InputRequiredResult);
   } catch (error) {
+    if (error instanceof DrimeError) error.next = withLeftOpen({ status: 'failed', action, next: error.next }).next;
     return failure(action, error);
   }
 }

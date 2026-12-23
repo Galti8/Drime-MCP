@@ -118,6 +118,7 @@ Próby zapisu na własnym filmie, stronie i bazie, potem usuniętych. Kod: `src/
 | `…/subtitles/{język}/download` → 500 | treść bierzemy z listy |
 | Długość filmu jest w `/model` (`video_metadata.duration`), data nagrania w `captured_at`; tuż po wysłaniu długości nie ma | pole pomijane, gdy brak |
 | Bazy: `v1/note-databases` i `.../rows`, `.../fields`; `PUT` wiersza zmienia tylko podane komórki | `drime_table_write` |
+| Szerokości kolumn: w bazie `PUT v1/note-databases/{id}/views/{widok}` z całym `config` i `column_widths` `{pole: px}` (domyślnie 280 i 200, najmniej 80, długi tekst jest ucinany); w zwykłej tabeli `content.columnWidths`. Strona ma domyślnie 860 px, na tabelę zostaje ok. 730 (sprawdzone 2026-12-23) | `src/pages/widths.ts` |
 | **Baza przyjmuje wszystko bez błędu: nieistniejącą opcję, kolumnę i datę w złym formacie** | nazwy i wartości sprawdzamy przed pierwszą zmianą |
 | Liczby wpisane w aplikacji wracają jako tekst (`"58"`) | porównanie jako tekst |
 | Krótsze trasy `/databases/{id}` i `/databases/{id}/rows` też odpowiadają na odczyt | nieużywane |
