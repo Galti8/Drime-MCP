@@ -107,14 +107,21 @@ async function notFound(client: DrimeClient, workspaceId: number, names: string[
   return error;
 }
 
-// shortcut: every path is walked from the top (one listing per level), add a short cache if deep paths feel slow.
+/** Listings seen by one call before its first change. Never keep it longer: checks for a change need fresh ones. */
+export type Listings = Map<string, ReturnType<typeof listFolder>>;
+
+// shortcut: every path is walked from the top (one listing per level); single calls share nothing, add a short cache if deep paths feel slow.
 /** Follows the names from the main folder; stops early at the first missing one when `partial` is set. */
-export async function walk(client: DrimeClient, names: string[], workspaceId: number, signal?: AbortSignal, partial = false): Promise<{ found: Found; missing: string[] }> {
+export async function walk(client: DrimeClient, names: string[], workspaceId: number, signal?: AbortSignal, partial = false, listings?: Listings): Promise<{ found: Found; missing: string[] }> {
   let found: Found = { id: null, workspaceId, isFolder: true };
   for (const [depth, name] of names.entries()) {
     const last = depth === names.length - 1;
     // When creating folders a file in the way has to be noticed too.
-    const { items, truncated } = await listFolder(client, found, signal, !last && !partial);
+    const foldersOnly = !last && !partial;
+    const key = `${workspaceId} ${found.id} ${foldersOnly}`;
+    const listing = listings?.get(key) ?? listFolder(client, found, signal, foldersOnly);
+    listings?.set(key, listing);
+    const { items, truncated } = await listing;
     const matches = items.filter((item) => nfc(item.name) === nfc(name));
     if (matches.length > 1) {
       const candidates = matches.map(({ id, type, file_size, updated_at }) => ({ id, type, size: file_size, updatedAt: updated_at }));
@@ -131,13 +138,13 @@ export async function walk(client: DrimeClient, names: string[], workspaceId: nu
 }
 
 /** Finds what the model named. An id is enough in every workspace; a path is looked up in one. */
-export async function resolve(client: DrimeClient, ref: Ref, workspaceId?: number, signal?: AbortSignal): Promise<Found> {
+export async function resolve(client: DrimeClient, ref: Ref, workspaceId?: number, signal?: AbortSignal, listings?: Listings): Promise<Found> {
   if (typeof ref === 'number' || /^\d+$/.test(ref)) {
     const entry = await getEntry(client, Number(ref), signal);
     return { id: entry.id, workspaceId: entry.workspace_id ?? 0, isFolder: entry.type === 'folder', entry };
   }
   const names = splitPath(expandPlace(ref, 'drime'));
-  return (await walk(client, names, await pathWorkspace(client, workspaceId, signal), signal)).found;
+  return (await walk(client, names, await pathWorkspace(client, workspaceId, signal), signal, false, listings)).found;
 }
 
 export async function resolveFolder(client: DrimeClient, ref: Ref, workspaceId?: number, signal?: AbortSignal): Promise<Found> {

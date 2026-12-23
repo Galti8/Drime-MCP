@@ -6,9 +6,9 @@ import { OPERATIONS } from '../registry/ops.ts';
 import { findOperations, getOperation, notOffered } from '../registry/search.ts';
 import type { Operation } from '../registry/types.ts';
 import { failure, respond } from '../result/envelope.ts';
-import { findWorkspace } from '../recipes/workspaces.ts';
+import { findWorkspace, forgetWorkspaces } from '../recipes/workspaces.ts';
 import { checkParams, execute, jsonSchema, type Call, type Reply } from '../result/execute.ts';
-import { copy, move } from './core.ts';
+import { copy, move, update } from './core.ts';
 
 function known(id: string): Operation {
   const op = getOperation(id);
@@ -17,10 +17,18 @@ function known(id: string): Operation {
   throw new DrimeError('BAD_INPUT', `There is no operation "${id}". ${near.length > 0 ? `Similar: ${near.join(', ')}. ` : ''}Use drime_find.`);
 }
 
-/** Moves and copies go the way of their own tools, which look for taken names and folders put into themselves. */
+/** Moves, copies and renames go the way of their own tools, which look for taken names and folders put into themselves. */
 async function runOne(call: Call, id: string, input: Record<string, unknown>, confirm?: boolean): Promise<Reply> {
   const op = known(id);
-  if (id !== 'files.move' && id !== 'files.copy') return execute(call, op, input, { confirm });
+  if (id === 'files.update') return update(call, input);
+  if (id !== 'files.move' && id !== 'files.copy') {
+    try {
+      return await execute(call, op, input, { confirm });
+    } finally {
+      // The remembered list is wrong after a change of the workspaces.
+      if (id.startsWith('workspaces.') && op.risk !== 'read') forgetWorkspaces(call.client);
+    }
+  }
   const workspaceId = await findWorkspace(call.client, input.workspaceId as string | number | undefined, call.mcp.mcpReq.signal);
   const { entryIds, destinationId } = checkParams(op, { ...input, workspaceId }) as { entryIds: number[]; destinationId?: number | null };
   if (id === 'files.move') return move(call, { items: entryIds, destination: destinationId ?? '/', toWorkspace: workspaceId });

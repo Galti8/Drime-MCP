@@ -9,27 +9,40 @@ export interface Workspace {
   name: string;
 }
 
-/** Every workspace of the user. Drime leaves the personal one (0) out of its list. */
+const FRESH_MS = 60_000;
+const memory = new WeakMap<DrimeClient, { at: number; list: Workspace[] }>();
+
+/** Every workspace of the user, asked now. Drime leaves the personal one (0) out of its list. */
 export async function listWorkspaces(client: DrimeClient, signal?: AbortSignal): Promise<Workspace[]> {
   const { workspaces = [] } = (await client.request({ path: '/me/workspaces', signal })) as { workspaces?: Workspace[] };
-  return [{ id: 0, name: 'personal' }, ...workspaces.map(({ id, name }) => ({ id, name }))];
+  const list = [{ id: 0, name: 'personal' }, ...workspaces.map(({ id, name }) => ({ id, name }))];
+  memory.set(client, { at: Date.now(), list });
+  return list;
 }
 
-const FRESH_MS = 60_000;
-const names = new WeakMap<DrimeClient, { at: number; list: Workspace[] }>();
+/** The list of the last minute; asked again when the wanted workspace is not in it, so that a new one is never denied. */
+async function remembered(client: DrimeClient, signal?: AbortSignal, wanted: (workspace: Workspace) => boolean = () => true): Promise<Workspace[]> {
+  const known = memory.get(client);
+  return known && Date.now() - known.at <= FRESH_MS && known.list.some(wanted) ? known.list : listWorkspaces(client, signal);
+}
 
-/** What people call it. Remembered for a minute, because every answer needs it. */
+/** After this server creates, renames or deletes a workspace. */
+export function forgetWorkspaces(client: DrimeClient): void {
+  memory.delete(client);
+}
+
+/** What people call it. */
 export async function workspaceName(client: DrimeClient, id: number, signal?: AbortSignal): Promise<string> {
-  const find = () => names.get(client)?.list.find((workspace) => workspace.id === id)?.name;
-  if (!find() || Date.now() - names.get(client)!.at > FRESH_MS) names.set(client, { at: Date.now(), list: await listWorkspaces(client, signal) });
-  return find() ?? 'unknown workspace';
+  const list = await remembered(client, signal, (workspace) => workspace.id === id);
+  return list.find((workspace) => workspace.id === id)?.name ?? 'unknown workspace';
 }
 
 /** The number Drime needs, from the name a person uses. */
 export async function findWorkspace(client: DrimeClient, wanted: string | number | undefined, signal?: AbortSignal): Promise<number | undefined> {
   if (typeof wanted !== 'string') return wanted;
-  const all = await listWorkspaces(client, signal);
-  const matches = all.filter(({ name }) => fold(name) === fold(wanted.trim()));
+  const named = ({ name }: Workspace) => fold(name) === fold(wanted.trim());
+  const all = await remembered(client, signal, named);
+  const matches = all.filter(named);
   if (matches.length > 1) throw new DrimeError('AMBIGUOUS', `${matches.length} workspaces are called "${wanted}"`, undefined, matches);
   if (matches[0]) return matches[0].id;
   if (/^\d+$/.test(wanted)) return Number(wanted);
@@ -65,7 +78,7 @@ export async function chooseWorkspace(client: DrimeClient, params: Params, signa
 /** Drime answers a workspace that does not exist with empty lists, so it has to be checked here. */
 export async function requireWorkspace(client: DrimeClient, { id, from }: Chosen, signal?: AbortSignal): Promise<void> {
   if (id === 0 || from === 'entry') return;
-  const known = await listWorkspaces(client, signal);
+  const known = await remembered(client, signal, (workspace) => workspace.id === id);
   if (known.some((workspace) => workspace.id === id)) return;
   const error = new DrimeError(
     'BAD_INPUT',
@@ -86,7 +99,7 @@ export function hasNameMatch(items: unknown[], query: string): boolean {
 
 /** What the model should do when a file is not in the searched workspace: ask, never search the rest on its own. */
 export async function askAboutOthers(client: DrimeClient, searched: number, query: string, signal?: AbortSignal): Promise<string | undefined> {
-  const all = await listWorkspaces(client, signal);
+  const all = await remembered(client, signal);
   const others = all.filter((workspace) => workspace.id !== searched);
   if (others.length === 0) return undefined;
   const here = all.find((workspace) => workspace.id === searched)?.name ?? searched;
