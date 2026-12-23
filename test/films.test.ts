@@ -127,7 +127,7 @@ test('a table that was taken off its page is not taken for the one people see', 
   await call('drime_table_write', { create, add: [{ Film: 'stara' }] });
   const [note]: any[] = [...notes.values()];
   note.content_json = '[]';
-  assert.match((await call('drime_table_read', { table: 'Publikacja' })).error.drime, /on no page any more/);
+  assert.match((await call('drime_table_read', { table: 'Publikacja' })).error.drime, /not on its original page any more/);
   await call('drime_table_write', { create, add: [{ Film: 'nowa' }] });
   assert.deepEqual((await call('drime_table_read', { table: 'Publikacja' })).result.rows.map(({ Film }: any) => Film), ['nowa']);
 });
