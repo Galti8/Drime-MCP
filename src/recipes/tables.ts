@@ -73,7 +73,8 @@ async function findTable(call: Call, wanted: string, workspace?: number): Promis
   }
   if (found.length > 1) throw new DrimeError('AMBIGUOUS', `${found.length} tables fit "${wanted}"`, undefined, found.map(({ id, title }) => ({ id, title })));
   if (found[0]) return openTable(call, found[0].id);
-  if (titled.length) throw new DrimeError('NOT_FOUND', `"${wanted}" is on no page any more: it was taken off, and only its data is left. Ask the user which table is meant, or give the id`, undefined, titled.map(({ id, title }) => ({ id, title })));
+  // Only the page it was made on is looked at; a copy of that page shows the same table.
+  if (titled.length) throw new DrimeError('NOT_FOUND', `"${wanted}" is on no page any more where it was first put: it is not on its original page, and may be on another one. Ask the user for the name of that page, or give the id`, undefined, titled.map(({ id, title }) => ({ id, title })));
   throw new DrimeError('NOT_FOUND', `There is no table "${wanted}" in workspace "${where.name}". Tables there: ${databases.slice(0, 50).map(({ title }) => JSON.stringify(title)).join(', ') || 'none'}. If the user did not name a workspace, ask whether to look in the others`);
 }
 
@@ -133,7 +134,8 @@ function stored(field: Item, value: Cell): unknown {
     return value;
   }
   if (field.type === 'date') {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) throw wrong('a date like 2027-01-31');
+    // Date.parse takes 2026-02-31 for the 3rd of March.
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value)) || !new Date(value).toISOString().startsWith(value)) throw wrong('a date like 2027-01-31');
     return value;
   }
   if (field.type === 'select') return option(value);
@@ -205,13 +207,22 @@ function planColumns(table: Table, { add = [], rename = [] }: ColumnChanges): { 
   return { plan: { ...table, fields }, renames };
 }
 
+/** What the history needs, also when the call ends by throwing. */
+interface Progress {
+  name: string;
+  asked: number;
+  wrote: boolean;
+  rows: Array<{ id: string; values: Item }>;
+}
+
 /** A new table at the end of an existing page. The first column names the rows. */
-async function createTable(call: Call, { title, page, columns }: NewTable, workspace?: number): Promise<Table> {
+async function createTable(call: Call, { title, page, columns }: NewTable, progress: Progress, workspace?: number): Promise<Table> {
   const [first, ...rest] = columns as [NewTable['columns'][number], ...NewTable['columns']];
   if (first.type !== 'text') throw new DrimeError('BAD_INPUT', 'The first column names the rows, so it has to be text');
   if (new Set(columns.map(({ name }) => tidy(name))).size < columns.length) throw new DrimeError('BAD_INPUT', 'Two columns have the same name');
   const note = await findPage(call, page, workspace);
   editable(note);
+  progress.wrote = true;
   const { database, fields, views } = await request(call, 'POST', '', { title, workspaceId: note.workspace_id ?? 0, note_id: note.id });
   try {
     await request(call, 'PUT', `/${database.id}/fields/${fields[0].id}`, { name: first.name });
@@ -233,30 +244,46 @@ async function createTable(call: Call, { title, page, columns }: NewTable, works
 /** Room for the names of the rows, little for ticks and numbers. Widths that are set already stay. Only looks, so a failure does no harm. */
 async function fitColumns(call: Call, table: Table, rows: Item[]): Promise<void> {
   const wanted = gridWidths(table.fields as Parameters<typeof gridWidths>[0], rows.map(({ values }) => String(values?.[titleField(table).id] ?? '')));
-  for (const view of table.views.filter(({ type, deleted_at }) => type === 'grid' && !deleted_at)) {
-    const now = view.config?.column_widths ?? {};
-    if (Object.keys(wanted).every((id) => now[id])) continue;
-    await request(call, 'PUT', `/${table.id}/views/${view.id}`, { config: { ...view.config, column_widths: { ...wanted, ...now } } }).catch((error) => {
-      if (!(error instanceof DrimeError)) throw error;
-    });
+  const narrow = (views: Item[]) => views.filter(({ type, deleted_at, config }) => type === 'grid' && !deleted_at && !Object.keys(wanted).every((id) => config?.column_widths?.[id]));
+  const harmless = (error: unknown) => {
+    if (!(error instanceof DrimeError)) throw error;
+  };
+  if (narrow(table.views).length === 0) return;
+  // Read again: the PUT replaces the whole config, and a person may have set a filter meanwhile.
+  const fresh = await openTable(call, table.id).catch(harmless);
+  for (const view of narrow(fresh?.views ?? [])) {
+    await request(call, 'PUT', `/${table.id}/views/${view.id}`, { config: { ...view.config, column_widths: { ...wanted, ...view.config?.column_widths } } }).catch(harmless);
   }
 }
 
-export const writeTable = (call: Call, input: TableInput): Promise<Reply> => inTurn('pages', () => writeNow(call, input));
+const actionOf = (create?: NewTable) => (create ? 'table.create' : 'table.write');
+// The journal keeps only names, so the counts go into the name.
+const noted = ({ name, rows, asked }: Progress) => ({ name: `${name} (${rows.length} of ${asked} rows)` });
 
-async function writeNow(call: Call, { table: wanted, create, columns, update = [], add = [], workspace }: TableInput): Promise<Reply> {
+export const writeTable = (call: Call, input: TableInput): Promise<Reply> => inTurn('pages', async () => {
+  const started = Date.now();
+  const progress: Progress = { name: input.create?.title ?? input.table ?? '', asked: (input.update?.length ?? 0) + (input.add?.length ?? 0), wrote: false, rows: [] };
+  try {
+    return await writeNow(call, input, progress, started);
+  } catch (error) {
+    if (progress.wrote) record(actionOf(input.create), noted(progress), started, call.mcp.mcpReq.signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
+    throw error;
+  }
+});
+
+async function writeNow(call: Call, { table: wanted, create, columns, update = [], add = [], workspace }: TableInput, progress: Progress, started: number): Promise<Reply> {
   if ((wanted === undefined) === (create === undefined)) throw new DrimeError('BAD_INPUT', 'Give either table (an existing one) or create (a new one)');
   if (create && columns) throw new DrimeError('BAD_INPUT', 'Give the columns of a new table in create');
   const newColumns = [...(columns?.add ?? []).map(({ name }) => name), ...(columns?.rename ?? []).map(({ to }) => to)];
   if (create && update.length) throw new DrimeError('BAD_INPUT', 'A new table has no rows to update; use add');
   if (!create && update.length + add.length + newColumns.length === 0) throw new DrimeError('BAD_INPUT', 'Nothing to change. Give update, add or columns');
-  const started = Date.now();
   if (create) {
     // The values are checked before anything is made, against the table as it will be.
     const plan = { id: '', title: create.title, noteId: null, workspaceId: 0, views: [], fields: create.columns.map(planned) };
     for (const row of add) valuesFor(plan, row);
   }
-  let table = create ? await createTable(call, create, workspace) : await findTable(call, wanted!, workspace);
+  let table = create ? await createTable(call, create, progress, workspace) : await findTable(call, wanted!, workspace);
+  progress.name = table.title;
   const rows = create ? [] : await rowsOf(call, table);
   let error: DrimeError | undefined;
   if (columns) {
@@ -264,6 +291,7 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     for (const { row, set } of update) findRow(table, rows, row), valuesFor(plan, set);
     if (new Set(update.map(({ row }) => findRow(table, rows, row).id)).size < update.length) throw new DrimeError('BAD_INPUT', 'The same row is given twice. Nothing was changed');
     for (const row of add) valuesFor(plan, row);
+    progress.wrote = true;
     try {
       for (const { id, to } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: to });
       for (const column of columns.add ?? []) await addColumn(call, table.id, column);
@@ -283,7 +311,11 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   if (new Set(changes.map(({ row }) => row.id)).size < changes.length) throw new DrimeError('BAD_INPUT', 'The same row is given twice. Nothing was changed');
   const fresh = add.map((row) => valuesFor(table, row));
 
-  const expected: Array<{ id: string; values: Item }> = [];
+  // Differs from changes and fresh when the rows were left out because a column failed.
+  const asked = progress.asked;
+  const skipped = asked > changes.length + fresh.length;
+  const expected = progress.rows;
+  if (changes.length + fresh.length > 0) progress.wrote = true;
   try {
     for (const { row, values } of changes) {
       await request(call, 'PUT', `/${table.id}/rows/${row.id}`, { values });
@@ -294,7 +326,7 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     if (!(problem instanceof DrimeError)) throw problem;
     error = problem;
   }
-  const done = [...(newColumns.length ? [`${ready.length} of ${newColumns.length} columns`] : []), `${expected.length} of ${changes.length + fresh.length} rows`].join(' and ');
+  const done = [...(newColumns.length ? [`${ready.length} of ${newColumns.length} columns`] : []), `${expected.length} of ${asked} rows`].join(' and ');
   let now: Item[] | undefined;
   try {
     now = await rowsOf(call, table);
@@ -307,20 +339,26 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     const row = now.find((one) => one.id === id);
     return row && Object.entries(values).every(([field, value]) => text(row.values?.[field]) === text(value));
   }).length;
-  const checks: Check[] = [...(newColumns.length ? [{ check: `${ready.length} of ${newColumns.length} new column names are in the table`, ok: ready.length === newColumns.length }] : []), { check: `${good ?? 0} of ${changes.length + fresh.length} rows read back with the new values`, ok: good === changes.length + fresh.length }];
+  const checks: Check[] = [...(newColumns.length ? [{ check: `${ready.length} of ${newColumns.length} new column names are in the table`, ok: ready.length === newColumns.length }] : []), { check: `${good ?? 0} of ${asked} rows read back with the new values`, ok: good === asked }];
   const passed = now ? checks.every(({ ok }) => ok) : null;
   const status = passed === null ? 'uncertain' : passed && !error ? 'done' : expected.length > 0 || create || ready.length > 0 ? 'partial' : 'failed';
-  record(create ? 'table.create' : 'table.write', { name: table.title, rows: expected.length }, started, status, passed);
+  record(actionOf(create), noted(progress), started, status, passed);
   const nameOfRow = (row: Item) => row.values?.[titleField(table).id];
+  const before = changes.map(({ row, values }) => ({ row: nameOfRow(row), ...Object.fromEntries(table.fields.filter(({ id }) => id in values).map((field) => [field.name, shown(field, row.values?.[field.id])])) }));
+  const kept = fitItems(before).items;
+  const warnings = [
+    ...(error ? [`Drime stopped after ${done}: ${error.message}${skipped ? '. No row was sent' : ''}`] : []),
+    ...(kept.length < before.length ? [`"before" has the old values of only ${kept.length} of ${before.length} rows; the rest did not fit in this answer.`] : []),
+  ];
   const answer: Envelope = {
     status, action: 'drime_table_write', verified: { passed, checks },
     result: {
       table: table.title, id: table.id, ...(table.noteId ? { page: linkTo(table.noteId) } : {}), ...(ready.length ? { columns: ready } : {}), changed: changes.length ? `${changes.length} rows` : undefined, added: fresh.length || undefined,
       // Tables have no undo, so the answer holds what is needed to go back.
-      ...(changes.length ? { before: fitItems(changes.map(({ row, values }) => ({ row: nameOfRow(row), ...Object.fromEntries(table.fields.filter(({ id }) => id in values).map((field) => [field.name, shown(field, row.values?.[field.id])])) }))).items } : {}),
+      ...(changes.length ? { before: kept } : {}),
     },
-    warnings: error ? [`Drime stopped after ${done}: ${error.message}`] : undefined,
-    next: status === 'done' ? undefined : 'Read the table before you send anything again: some rows may be changed already.',
+    warnings: warnings.length ? warnings : undefined,
+    next: status === 'done' ? undefined : `Read the table before you send anything again: ${skipped ? 'some columns may be changed already. No row was sent' : 'some rows may be changed already'}.`,
   };
   return remind(call, answer, { action: 'table', workspaceId: table.workspaceId, items: [{ name: table.title }] });
 }
