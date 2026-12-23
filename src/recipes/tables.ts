@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { writeFileAtomic } from '../config/atomic.ts';
+import { dirs } from '../config/dirs.ts';
 import { fitItems } from '../format/shape.ts';
 import { DrimeError } from '../http/errors.ts';
 import { gridWidths } from '../pages/widths.ts';
@@ -30,7 +34,7 @@ const COLORS = ['blurple', 'yellow', 'green', 'blue', 'red', 'orange', 'purple',
 const BASE = '/v1/note-databases';
 const tidy = (text: unknown) => fold(String(text ?? '')).replace(/\s+/g, ' ').trim();
 
-const request = ({ client, mcp }: Call, method: 'GET' | 'POST' | 'PUT', path: string, body?: Item, query?: Item) =>
+const request = ({ client, mcp }: Call, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: Item, query?: Item) =>
   client.request({ method, path: `${BASE}${path}`, body, query, idempotent: method !== 'POST', signal: mcp.mcpReq.signal }) as Promise<Item>;
 
 async function openTable(call: Call, id: string): Promise<Table> {
@@ -185,13 +189,27 @@ export interface TableInput {
   columns?: ColumnChanges;
   update?: Array<{ row: string; set: Row }>;
   add?: Row[];
+  onlyMissing?: boolean;
+  undo?: boolean;
   workspace?: number;
 }
 
-async function addColumn(call: Call, tableId: string, { name, type, options }: Column): Promise<void> {
+async function addColumn(call: Call, tableId: string, { name, type, options }: Column): Promise<string | undefined> {
   const config = options && { options: options.map((option, index) => ({ id: `opt_${randomUUID().slice(0, 8)}`, name: option, color: COLORS[index % COLORS.length] })) };
-  await request(call, 'POST', `/${tableId}/fields`, { name, type, ...(config ? { config } : {}) });
+  return (await request(call, 'POST', `/${tableId}/fields`, { name, type, ...(config ? { config } : {}) })).field?.id;
 }
+
+/** How the last write to a table is taken back: raw values by row and column id. */
+interface Undo {
+  created?: boolean;
+  cells: Array<{ row: string; old: Item; new: Item }>;
+  added: Array<{ id: string; values: Item }>;
+  renames: Array<{ id: string; from: string; to: string }>;
+  columns: Array<{ id?: string; name: string }>;
+}
+const savedAt = (id: string) => path.join(dirs().state, 'tables', `${id}.json`);
+const text = (value: unknown) => JSON.stringify(typeof value === 'number' ? String(value) : (value ?? null));
+const empty = (value: unknown) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && value.length === 0);
 
 /** A column as it will be, to check values before it exists. */
 const planned = ({ name, type, options }: Column): Item => ({ id: name, name, type, config: { options: options?.map((option) => ({ id: option, name: option })) } });
@@ -213,6 +231,8 @@ interface Progress {
   asked: number;
   wrote: boolean;
   rows: Array<{ id: string; values: Item }>;
+  /** Saves what an undo needs when the call ends by throwing. */
+  keep?: (error: unknown) => void;
 }
 
 /** A new table at the end of an existing page. The first column names the rows. */
@@ -256,7 +276,7 @@ async function fitColumns(call: Call, table: Table, rows: Item[]): Promise<void>
   }
 }
 
-const actionOf = (create?: NewTable) => (create ? 'table.create' : 'table.write');
+const actionOf = ({ create, undo }: TableInput) => (undo ? 'table.undo' : create ? 'table.create' : 'table.write');
 // The journal keeps only names, so the counts go into the name.
 const noted = ({ name, rows, asked }: Progress) => ({ name: `${name} (${rows.length} of ${asked} rows)` });
 
@@ -264,19 +284,112 @@ export const writeTable = (call: Call, input: TableInput): Promise<Reply> => inT
   const started = Date.now();
   const progress: Progress = { name: input.create?.title ?? input.table ?? '', asked: (input.update?.length ?? 0) + (input.add?.length ?? 0), wrote: false, rows: [] };
   try {
-    return await writeNow(call, input, progress, started);
+    return await (input.undo ? undoNow(call, input, progress, started) : writeNow(call, input, progress, started));
   } catch (error) {
-    if (progress.wrote) record(actionOf(input.create), noted(progress), started, call.mcp.mcpReq.signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
+    progress.keep?.(error);
+    if (progress.wrote) record(actionOf(input), input.undo ? { name: progress.name } : noted(progress), started, call.mcp.mcpReq.signal.aborted ? 'cancelled' : error instanceof DrimeError ? error.code : 'error');
     throw error;
   }
 });
 
-async function writeNow(call: Call, { table: wanted, create, columns, update = [], add = [], workspace }: TableInput, progress: Progress, started: number): Promise<Reply> {
+/** All or nothing: whatever a person changed since the write makes the whole undo stop. */
+async function undoNow(call: Call, { table: wanted, create, columns, update, add, onlyMissing, workspace }: TableInput, progress: Progress, started: number): Promise<Reply> {
+  if (wanted === undefined || create || columns || update || add || onlyMissing) throw new DrimeError('BAD_INPUT', 'undo goes alone with table. Nothing was changed');
+  let table = await findTable(call, wanted, workspace);
+  progress.name = table.title;
+  const file = savedAt(table.id);
+  if (!existsSync(file)) throw new DrimeError('NOT_FOUND', `No earlier state is saved here for "${table.title}". Nothing was changed`);
+  const last = JSON.parse(readFileSync(file, 'utf8')) as Undo;
+  if (last.created) throw new DrimeError('BAD_INPUT', `"${table.title}" was just created, and that cannot be undone here. To remove it, after the user agrees: drime_run tables.delete with {"tableId": "${table.id}"}`);
+  const rows = await rowsOf(call, table);
+  const nameOfRow = (row: Item | undefined, id: string) => String(row?.values?.[titleField(table).id] ?? id);
+  const column = (id: string) => table.fields.find((field) => field.id === id);
+  const conflicts: string[] = [];
+
+  const back: Array<{ id: string; values: Item }> = [];
+  for (const cell of last.cells) {
+    const row = rows.find(({ id }) => id === cell.row);
+    const values: Item = {};
+    for (const [field, written] of Object.entries(cell.new)) {
+      const now = text(row?.values?.[field]);
+      if (row && column(field) && now === text(cell.old[field])) continue;
+      if (row && column(field) && now === text(written)) values[field] = cell.old[field] ?? null;
+      else conflicts.push(`row "${nameOfRow(row, cell.row)}", column "${column(field)?.name ?? field}"`);
+    }
+    if (Object.keys(values).length) back.push({ id: cell.row, values });
+  }
+  const remove: string[] = [];
+  for (const { id, values } of last.added) {
+    const row = rows.find((one) => one.id === id);
+    if (!row) continue;
+    const touched = table.fields.filter((field) => (field.id in values ? text(row.values?.[field.id]) !== text(values[field.id]) : !empty(row.values?.[field.id])));
+    if (touched.length) conflicts.push(`added row "${nameOfRow(row, id)}", columns ${touched.map(({ name }) => `"${name}"`).join(', ')}`);
+    else remove.push(id);
+  }
+  const renames = last.renames.filter(({ id, from, to }) => {
+    const name = column(id)?.name;
+    if (name === from) return false;
+    if (name !== to) conflicts.push(`column "${to}" is now ${name === undefined ? 'deleted' : `"${name}"`}`);
+    return name === to;
+  });
+  for (const { id, from } of renames) {
+    if (table.fields.some((field) => field.id !== id && tidy(field.name) === tidy(from) && !renames.some((other) => other.id === field.id))) conflicts.push(`another column is called "${from}" now`);
+  }
+  if (conflicts.length) {
+    const changed = new DrimeError('CONFLICT', `"${table.title}" was changed since that write, so nothing was undone: ${conflicts.slice(0, 30).join('; ')}`);
+    changed.next = 'Tell the user what was changed since; put back by hand only what they ask for.';
+    throw changed;
+  }
+
+  let error: DrimeError | undefined;
+  progress.wrote = true;
+  try {
+    for (const { id, values } of back) await request(call, 'PUT', `/${table.id}/rows/${id}`, { values });
+    for (const id of remove) await request(call, 'DELETE', `/${table.id}/rows/${id}`);
+    for (const { id, from } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: from });
+  } catch (problem) {
+    if (!(problem instanceof DrimeError)) throw problem;
+    error = problem;
+  }
+  let checks: Check[] | undefined;
+  try {
+    table = await openTable(call, table.id);
+    const now = await rowsOf(call, table);
+    const restored = back.filter(({ id, values }) => Object.entries(values).every(([field, value]) => text(now.find((row) => row.id === id)?.values?.[field]) === text(value))).length;
+    const gone = remove.filter((id) => !now.some((row) => row.id === id)).length;
+    const renamed = renames.filter(({ id, from }) => column(id)?.name === from).length;
+    checks = [
+      { check: `${restored} of ${back.length} changed rows have their old values`, ok: restored === back.length },
+      { check: `${gone} of ${remove.length} added rows are gone`, ok: gone === remove.length },
+      { check: `${renamed} of ${renames.length} columns have their old names`, ok: renamed === renames.length },
+    ];
+  } catch (problem) {
+    if (!(problem instanceof DrimeError)) throw problem;
+    error ??= problem;
+  }
+  const passed = checks ? checks.every(({ ok }) => ok) : null;
+  const status = passed === null ? 'uncertain' : passed ? 'done' : 'partial';
+  if (status === 'done') rmSync(file, { force: true });
+  record('table.undo', { name: table.title }, started, status, passed);
+  const kept = table.fields.filter((field) => last.columns.some(({ id, name }) => (id ? field.id === id : field.name === name)));
+  return {
+    status, action: 'drime_table_write', verified: { passed, checks },
+    result: { table: table.title, id: table.id, restored: back.length, removed: remove.length, renamedBack: renames.length },
+    warnings: [
+      ...(error ? [`Drime stopped the undo: ${error.message}`] : []),
+      ...(kept.length ? [`Added columns stay, they may hold work of people: ${kept.map(({ name, id }) => `"${name}" (columnId ${id})`).join(', ')}. To delete one, after the user agrees: drime_run tables.deleteColumn with {"tableId": "${table.id}", "columnId": "..."}.`] : []),
+    ],
+    next: status === 'done' ? undefined : 'Call undo: true again; what is undone already is skipped.',
+  };
+}
+
+async function writeNow(call: Call, { table: wanted, create, columns, update = [], add = [], onlyMissing, workspace }: TableInput, progress: Progress, started: number): Promise<Reply> {
   if ((wanted === undefined) === (create === undefined)) throw new DrimeError('BAD_INPUT', 'Give either table (an existing one) or create (a new one)');
   if (create && columns) throw new DrimeError('BAD_INPUT', 'Give the columns of a new table in create');
   const newColumns = [...(columns?.add ?? []).map(({ name }) => name), ...(columns?.rename ?? []).map(({ to }) => to)];
   if (create && update.length) throw new DrimeError('BAD_INPUT', 'A new table has no rows to update; use add');
   if (!create && update.length + add.length + newColumns.length === 0) throw new DrimeError('BAD_INPUT', 'Nothing to change. Give update, add or columns');
+  if (onlyMissing && (create || add.length === 0)) throw new DrimeError('BAD_INPUT', 'onlyMissing goes with add to an existing table. Nothing was changed');
   if (create) {
     // The values are checked before anything is made, against the table as it will be.
     const plan = { id: '', title: create.title, noteId: null, workspaceId: 0, views: [], fields: create.columns.map(planned) };
@@ -284,17 +397,59 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   }
   let table = create ? await createTable(call, create, progress, workspace) : await findTable(call, wanted!, workspace);
   progress.name = table.title;
+  if (create) writeFileAtomic(savedAt(table.id), JSON.stringify({ created: true, cells: [], added: [], renames: [], columns: [] } satisfies Undo));
   const rows = create ? [] : await rowsOf(call, table);
+  const alreadyThere: string[] = [];
+  if (onlyMissing) {
+    const title = titleField(columns ? planColumns(table, columns).plan : table);
+    const names = new Set(rows.map(({ values }) => tidy(values?.[title.id])));
+    const listed = new Set<string>();
+    add = add.filter((row) => {
+      const name = String(Object.entries(row).find(([column]) => tidy(column) === tidy(title.name))?.[1] ?? '');
+      if (!tidy(name)) throw new DrimeError('BAD_INPUT', `With onlyMissing every row needs "${title.name}". Nothing was changed`);
+      if (names.has(tidy(name))) {
+        alreadyThere.push(name);
+        return false;
+      }
+      return !listed.has(tidy(name)) && Boolean(listed.add(tidy(name)));
+    });
+    progress.asked = update.length + add.length;
+    if (progress.asked + newColumns.length === 0) {
+      return { status: 'skipped', action: 'drime_table_write', result: { table: table.title, id: table.id, alreadyThere } };
+    }
+  }
+
+  // Only a write to a table that was there already can be undone.
+  const undo: Undo = { cells: [], added: [], renames: [], columns: [] };
+  const file = create ? undefined : savedAt(table.id);
+  const former = file && existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  const save = () => file && writeFileAtomic(file, JSON.stringify(undo));
+  let renamed = 0;
+  let saved = false;
+  // shortcut: a row whose POST got no answer has no id, so undo leaves it; match it by values if that ever happens.
+  const keep = (problem: unknown) => {
+    if (!saved || !file) return;
+    undo.added = progress.rows.slice(update.length);
+    // A definite refusal of the very first request changed nothing, so the former state still stands.
+    const nothing = problem instanceof DrimeError && problem.code !== 'UNCERTAIN' && progress.rows.length === 0 && renamed === 0 && undo.columns.length === 0;
+    if (!nothing) return save();
+    saved = false;
+    return former === undefined ? rmSync(file, { force: true }) : writeFileAtomic(file, former);
+  };
+  progress.keep = keep;
   let error: DrimeError | undefined;
   if (columns) {
     const { plan, renames } = planColumns(table, columns);
     for (const { row, set } of update) findRow(table, rows, row), valuesFor(plan, set);
     if (new Set(update.map(({ row }) => findRow(table, rows, row).id)).size < update.length) throw new DrimeError('BAD_INPUT', 'The same row is given twice. Nothing was changed');
     for (const row of add) valuesFor(plan, row);
+    // A rename to the same name changes nothing.
+    undo.renames = renames.map(({ id, to }) => ({ id, from: table.fields.find((field) => field.id === id)!.name, to })).filter(({ from, to }) => from !== to);
+    if (undo.renames.length + (columns.add?.length ?? 0) > 0) save(), (saved = true);
     progress.wrote = true;
     try {
-      for (const { id, to } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: to });
-      for (const column of columns.add ?? []) await addColumn(call, table.id, column);
+      for (const { id, to } of renames) await request(call, 'PUT', `/${table.id}/fields/${id}`, { name: to }), renamed++;
+      for (const column of columns.add ?? []) undo.columns.push({ id: await addColumn(call, table.id, column), name: column.name });
     } catch (problem) {
       if (!(problem instanceof DrimeError)) throw problem;
       error = problem;
@@ -315,6 +470,11 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   const asked = progress.asked;
   const skipped = asked > changes.length + fresh.length;
   const expected = progress.rows;
+  undo.cells = changes.map(({ row, values }) => {
+    const differ = Object.keys(values).filter((field) => text(row.values?.[field]) !== text(values[field]));
+    return { row: row.id as string, old: Object.fromEntries(differ.map((field) => [field, row.values?.[field] ?? null])), new: Object.fromEntries(differ.map((field) => [field, values[field]])) };
+  }).filter((cell) => Object.keys(cell.new).length);
+  if (undo.cells.length + fresh.length > 0) save(), (saved = true);
   if (changes.length + fresh.length > 0) progress.wrote = true;
   try {
     for (const { row, values } of changes) {
@@ -326,6 +486,8 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     if (!(problem instanceof DrimeError)) throw problem;
     error = problem;
   }
+  keep(error);
+  progress.keep = undefined;
   const done = [...(newColumns.length ? [`${ready.length} of ${newColumns.length} columns`] : []), `${expected.length} of ${asked} rows`].join(' and ');
   let now: Item[] | undefined;
   try {
@@ -334,7 +496,6 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     if (!(problem instanceof DrimeError)) throw problem;
   }
   if (now && (expected.length > 0 || create || ready.length > 0)) await fitColumns(call, table, now);
-  const text = (value: unknown) => JSON.stringify(typeof value === 'number' ? String(value) : (value ?? null));
   const good = now && expected.filter(({ id, values }) => {
     const row = now.find((one) => one.id === id);
     return row && Object.entries(values).every(([field, value]) => text(row.values?.[field]) === text(value));
@@ -342,7 +503,7 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
   const checks: Check[] = [...(newColumns.length ? [{ check: `${ready.length} of ${newColumns.length} new column names are in the table`, ok: ready.length === newColumns.length }] : []), { check: `${good ?? 0} of ${asked} rows read back with the new values`, ok: good === asked }];
   const passed = now ? checks.every(({ ok }) => ok) : null;
   const status = passed === null ? 'uncertain' : passed && !error ? 'done' : expected.length > 0 || create || ready.length > 0 ? 'partial' : 'failed';
-  record(actionOf(create), noted(progress), started, status, passed);
+  record(create ? 'table.create' : 'table.write', noted(progress), started, status, passed);
   const nameOfRow = (row: Item) => row.values?.[titleField(table).id];
   const before = changes.map(({ row, values }) => ({ row: nameOfRow(row), ...Object.fromEntries(table.fields.filter(({ id }) => id in values).map((field) => [field.name, shown(field, row.values?.[field.id])])) }));
   const kept = fitItems(before).items;
@@ -354,11 +515,13 @@ async function writeNow(call: Call, { table: wanted, create, columns, update = [
     status, action: 'drime_table_write', verified: { passed, checks },
     result: {
       table: table.title, id: table.id, ...(table.noteId ? { page: linkTo(table.noteId) } : {}), ...(ready.length ? { columns: ready } : {}), changed: changes.length ? `${changes.length} rows` : undefined, added: fresh.length || undefined,
-      // Tables have no undo, so the answer holds what is needed to go back.
-      ...(changes.length ? { before: kept } : {}),
+      ...(changes.length ? { before: kept } : {}), ...(onlyMissing ? { alreadyThere } : {}),
     },
     warnings: warnings.length ? warnings : undefined,
-    next: status === 'done' ? undefined : `Read the table before you send anything again: ${skipped ? 'some columns may be changed already. No row was sent' : 'some rows may be changed already'}.`,
+    next: [
+      status === 'done' ? '' : `Read the table before you send anything again: ${skipped ? 'some columns may be changed already. No row was sent' : 'some rows may be changed already'}.`,
+      saved ? 'undo: true takes this change back.' : '',
+    ].filter(Boolean).join(' ') || undefined,
   };
   return remind(call, answer, { action: 'table', workspaceId: table.workspaceId, items: [{ name: table.title }] });
 }
