@@ -38,11 +38,12 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
   const comments = new Map<number, any>();
+  const pageComments = new Map<string, any[]>();
   const notes = new Map<string, any>();
   let clock = 0;
   const history = new Map<number, any[]>();
@@ -225,6 +226,26 @@ export async function fakeDrime(t: TestContext) {
         table[part!].push(made);
         return { json: { [part!.slice(0, -1)]: made } };
       }
+      const onPage = route.match(/^\/v1\/notes\/([^/]+)\/comments(?:\/([^/]+)\/(resolve|reopen))?$/);
+      if (onPage) {
+        const [, noteId, id, todo] = onPage;
+        const list = pageComments.get(noteId) ?? [];
+        if (verb === 'GET') {
+          if (trouble.commentsUnread) return { status: 404, json: { message: 'comments unread' } };
+          return { json: { comments: list.filter((comment) => !comment.is_resolved) } };
+        }
+        if (!id) {
+          const made = { id: randomUUID(), note_id: noteId, block_id: null, parent_comment_id: json.parent_comment_id ?? null, user_id: 3, body: json.body, is_resolved: false, created_at: `t${++clock}`, updated_at: `t${clock}`, user: { display_name: 'Anna', email: 'anna@example.com' } };
+          pageComments.set(noteId, [...list, made]);
+          return { json: { comment: made } };
+        }
+        const comment = list.find((one) => one.id === id);
+        if (!comment) return missing;
+        if (todo === 'resolve') comment.is_resolved = true;
+        if (todo === 'reopen') comment.is_resolved = false;
+        comment.updated_at = `t${++clock}`;
+        return { json: { comment } };
+      }
       if (route.startsWith('/v1/notes')) {
         const [, which, action] = route.match(/^\/v1\/notes\/?([^/]*)\/?(.*)$/)!;
         const plain = (blocks: any[]): string => blocks.map(({ content, children = [] }) => [(Array.isArray(content) ? content : []).map(({ text }) => text ?? '').join(''), plain(children)].join('\n')).join('\n').trim();
@@ -314,5 +335,5 @@ export async function fakeDrime(t: TestContext) {
     }
     return act();
   });
-  return { ...mock, add, entries, tags, comments, notes, tracks, tables, deleted, links, workspaces, trouble };
+  return { ...mock, add, entries, tags, comments, pageComments, notes, tracks, tables, deleted, links, workspaces, trouble };
 }

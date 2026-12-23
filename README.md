@@ -56,6 +56,7 @@ When a file is not in your default workspace, the agent asks before it looks in 
 | `drime_page_read`, `drime_page_write`, `drime_page_copy` | pages with their layout as Markdown: boxes, columns, tables, colours, icon, cover; undo; copying between workspaces. The state before the last change of each page is kept on your computer in `state/pages` |
 | `drime_films`, `drime_subtitles` | films of a folder with dates, length, what is said in them and mistakes in their subtitles; links .srt/.vtt files to the right films |
 | `drime_table_read`, `drime_table_write` | tables (databases) on pages: read, tick, fill, add rows, create. No undo; the answer has the old values |
+| `drime_comments` | comments on pages: read as threads with replies, add, reply, resolve, reopen; every write is checked by reading back |
 | `drime_skill` | **Drime Skills**, your own ways of doing jobs: explain once, let the agent save it, then call it by its name |
 | `drime_workflow` | **Drime workflow**: stages that start by themselves after certain work, for example "after new films in workspace X, check their summary". See below |
 | `drime_prefs`, `drime_history` | your settings; what this server changed in the last 30 days |

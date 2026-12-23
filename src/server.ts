@@ -9,6 +9,7 @@ import { DrimeError } from './http/errors.ts';
 import { clientView } from './mcp/context.ts';
 import { listWorkspaces } from './recipes/workspaces.ts';
 import { registerCatalog } from './tools/catalog.ts';
+import { registerComments } from './tools/comments.ts';
 import { registerCore } from './tools/core.ts';
 import { registerFilms } from './tools/films.ts';
 import { registerPages } from './tools/pages.ts';
@@ -22,7 +23,7 @@ const INSTRUCTIONS =
   'Never ask the user for their API token: they set it up in a terminal with `drime-mcp setup`. ' +
   'When you talk to the user, call files, folders and workspaces by their names or paths, never by id numbers; ids are only for tool calls. ' +
   'Files can be named by id or by path ("/Folder/file.txt"). Look at "ok", "status" and "verified" in every answer and follow "next". ' +
-  'Pages ("strony", block documents like in Notion) have their own tools: drime_page_read, drime_page_write, drime_page_copy; tables on them drime_table_read and drime_table_write. ' +
+  'Pages ("strony", block documents like in Notion) have their own tools: drime_page_read, drime_page_write, drime_page_copy; tables on them drime_table_read and drime_table_write; comments on them drime_comments. ' +
   'Films with subtitles: drime_films, then drime_subtitles. ' +
   'Deleting moves to the trash unless the user wants it gone for good. For anything without its own tool: drime_find, drime_describe, drime_run. ' +
   'If the user did not name a workspace, the default one is used. When a file is not there, tell the user and ask whether to look in the other workspaces. ' +
@@ -126,6 +127,7 @@ export function createServer(): McpServer {
 
   registerCore(server, drime);
   registerPages(server, drime);
+  registerComments(server, drime);
   registerFilms(server, drime);
   registerCatalog(server, drime);
   registerPrefs(server, drime);
