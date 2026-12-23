@@ -4,9 +4,12 @@
 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) ![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen) [![MCP](https://img.shields.io/badge/MCP-server-orange)](https://modelcontextprotocol.io)
 
-[Po polsku](README.pl.md) · [Install](#install) · [Let an agent install it](#let-an-agent-install-it) · [Tools](#tools) · [Safety](#safety)
+[Install](#install) · [Let an agent install it](#let-an-agent-install-it) · [Tools](#tools) · [Safety](#safety)
 
 > Unofficial. Not made or supported by Drime.
+
+> [!NOTE]
+> **This is the first version, so it may still have mistakes.** If something does not work, is unclear or is missing, please [open an issue](https://github.com/Galti8/Drime-MCP/issues): every report helps the project grow. Say what you asked for, what happened, and which client and system you use. Leave out tokens and private file names.
 
 ![A Drime page made by an agent: a table of films, a table to tick off and coloured boxes with numbers](docs/images/page.jpg)
 
