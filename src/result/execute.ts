@@ -1,6 +1,6 @@
 import type { InputRequiredResult, McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { compact, fit, fitItems } from '../format/shape.ts';
+import { compact, fit, fitItems, MAX_CHARS } from '../format/shape.ts';
 import type { DrimeClient, DrimeRequest } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { readPage } from '../http/paginate.ts';
@@ -126,6 +126,8 @@ const shown = new Set<string>();
  * Without a client that can ask, the model gets a preview and has to come back with confirm: true. `target` tells apart entries that look the same.
  */
 export async function approve({ server, mcp }: Call, action: string, question: string, lines: string[], target: unknown, confirm?: boolean): Promise<Reply | undefined> {
+  // A preview that is cut would let something in that the user has not seen.
+  if (lines.some((line) => JSON.stringify(line).length > MAX_CHARS - 100)) throw new DrimeError('BAD_INPUT', `This is too long to show it to the user in full. Make it shorter than about ${MAX_CHARS} characters. Nothing was changed`);
   const more = lines.length > 20 ? `\n... and ${lines.length - 20} more` : '';
   const answer = await confirmWithUser(server, mcp, `${question}\n${lines.slice(0, 20).join('\n')}${more}`);
   if (answer.status === 'pending') return answer.result;

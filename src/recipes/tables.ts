@@ -8,7 +8,7 @@ import type { Envelope } from '../result/envelope.ts';
 import type { Call, Reply } from '../result/execute.ts';
 import { record } from '../result/journal.ts';
 import { inTurn } from '../result/turns.ts';
-import { blocksOf, editable, findPage, linkTo, place, put, UUID } from './pages.ts';
+import { blocksOf, editable, findPage, linkTo, load, place, put, UUID } from './pages.ts';
 import { remind } from './workflows.ts';
 
 type Item = Record<string, any>;
@@ -78,7 +78,8 @@ const rowsOf = async (call: Call, table: Table): Promise<Item[]> => ((await requ
 export async function readTable(call: Call, wanted: string, workspace?: number, offset = 0): Promise<Envelope> {
   const table = await findTable(call, wanted, workspace);
   const rows = (await rowsOf(call, table)).map((row) => ({ id: row.id, ...readable(table, row) }));
-  const { items } = fitItems(rows.slice(offset));
+  // One row with a very long text must not block the rest.
+  const items = rows.slice(offset, offset + Math.max(1, fitItems(rows.slice(offset)).items.length));
   const end = offset + items.length;
   return {
     status: 'done', action: 'drime_table_read',
@@ -167,7 +168,10 @@ async function createTable(call: Call, { title, page, columns }: NewTable, works
       await request(call, 'POST', `/${database.id}/fields`, { name, type, ...(config ? { config } : {}) });
     }
     const block = { type: 'inlineDatabase', props: { databaseId: database.id, linked: true, defaultViewId: views[0].id, kind: '', showTitle: true } };
-    const placed = await put(call, note, { content: [...blocksOf(note), block] });
+    // Making the table took several requests; somebody may have changed the page meanwhile.
+    const now = await load(call, note.id);
+    editable(now);
+    const placed = await put(call, now, { content: [...blocksOf(now), block] });
     if (!placed || placed.checks.some(({ ok }) => !ok)) throw new DrimeError('UNCERTAIN', `The table "${title}" exists, but the page could not be checked, or does not show it`);
   } catch (error) {
     // Half a table is of no use, and it is seconds old. When the page may show it already, it stays.

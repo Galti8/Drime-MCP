@@ -152,3 +152,7 @@
 - Szerokości sprawdzone w stylach aplikacji i na stronie próbnej; ręcznie ustawione zostały zachowane.
 - Testy lokalne 152/152, na żywo wszystkie zielone, zadania agenta (Haiku) 22-29 zaliczone. Wznowienie w nowej sesji udawało się raz na dwa razy; po przypomnieniu w pierwszej odpowiedzi 3 z 3.
 - **Następny krok:** Claude Desktop, agent w OpenCode, F9.
+
+### Podwójna kontrola przed publikacją (2026-12-23)
+- Druga runda audytu (Sonnet, DeepSeek, MiniMax): research/16. Testy lokalne 155/155, na żywo wszystkie zielone, zadania agenta (Haiku) 29/29 (19 i 20 po poprawce błędu w samym skrypcie testów).
+- Pliki i cała historia sprawdzone pod kątem tokenu, haseł, adresów i nazw prywatnych: nic nie znaleziono.

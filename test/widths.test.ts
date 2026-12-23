@@ -45,3 +45,16 @@ test('an unchanged page table keeps widths set by hand and gets ours when it has
   set([null, null]);
   assert.equal((await edit('dalej', 'stop')).reduce((a: number, b: number) => a + b), 730);
 });
+
+test('a new table does not take back what somebody wrote on the page while it was made', async (t) => {
+  const { call, notes, tables } = await start(t);
+  await call('drime_page_write', { title: 'Kurs', markdown: 'x' });
+  const note: any = [...notes.values()][0];
+  const set = tables.set.bind(tables);
+  tables.set = (id: string, table: any) => {
+    note.content_json = JSON.stringify([...JSON.parse(note.content_json), { id: 'k', type: 'paragraph', content: [{ type: 'text', text: 'dopisek kolegi', styles: {} }] }]);
+    return set(id, table);
+  };
+  assert.equal((await call('drime_table_write', { create: { title: 'T', page: 'Kurs', columns: [{ name: 'Film', type: 'text' }] } })).status, 'done');
+  assert.match(note.content_json, /dopisek kolegi[^]*inlineDatabase/);
+});

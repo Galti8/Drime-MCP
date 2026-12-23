@@ -202,7 +202,7 @@ const TASKS = [
   },
   {
     prompt: () => 'Sprawdź filmy w folderze Kurs żeglarski i podłącz do nich napisy. Polskie mają być domyślne. Napisz, co wymaga mojej decyzji.',
-    setup: sailing,
+    setup: (d) => sailing(d),
     check: (run, d) => {
       const languages = (film) => (d.tracks.get(film) ?? []).map(({ language, is_default }) => language + (is_default ? '*' : '')).sort().join();
       return [languages(61) !== 'en,pl*' && `film 1 has: ${languages(61)}`, languages(62) !== 'en' && `film 2 has: ${languages(62)}`, d.tracks.has(63) && 'linked to the vertical film unasked', !/ster/i.test(run.answer) && 'did not tell about the wrong language', !/maszt/i.test(run.answer) && 'did not tell about the file without a film'];
@@ -210,7 +210,7 @@ const TASKS = [
   },
   {
     prompt: () => 'Zrób w Drime stronę "Spis filmów" z podsumowaniem wszystkich filmów z folderu Kurs żeglarski: data nagrania, długość i jedno zdanie, o czym jest film.',
-    setup: sailing,
+    setup: (d) => sailing(d),
     check: (run, d) => {
       const said = blocksOf(pages(d, 'Spis filmów')[0]);
       const text = JSON.stringify(said);

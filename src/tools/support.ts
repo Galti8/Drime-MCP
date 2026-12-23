@@ -49,4 +49,4 @@ export function registerPrefs(server: McpServer): void {
   );
 }
 
-const saved = (prefs: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify({ status: 'ok', prefs }) }] });
+const saved = (prefs: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, status: 'done', prefs }) }] });

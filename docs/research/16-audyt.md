@@ -61,3 +61,24 @@ Konwerter: z losowych, złośliwych stron 41% wracało inaczej, a 5% ze zmienion
 - Kopia ponad 50 folderów jest porównywana częściowo (odpowiedź to mówi).
 - ADR-0006 (`source` i `confidence` przy operacjach) nie jest wdrożony; `workspaces.delete` nie był próbowany na żywo.
 - F9: `private: true`, budowanie przed publikacją, CI, `privacy-check`, `CHANGELOG.md`.
+
+## Druga runda (2026-12-23, po Drime Skills i Drime workflow)
+
+Ci sami recenzenci (Sonnet 5.6, DeepSeek V4 Pro, MiniMax M4), kod z commita `2971dc0`. Testy: `test/workflows.test.ts`, `test/widths.test.ts`, `test/skills.test.ts`.
+
+| Naprawione | Kto znalazł |
+|---|---|
+| Bardzo długi workflow miał pusty podgląd, a mimo to dało się go zapisać z `confirm` | Sonnet |
+| Skopiowanie całego folderu z innego workspace'u nie uruchamiało workflow z warunkiem na pliki | DeepSeek |
+| Nazwy folderów z dysku trafiały do `next`, czyli tam, gdzie agent szuka poleceń | Sonnet |
+| Tworzenie tabeli cofało to, co ktoś dopisał na stronie w ciągu tych kilku sekund | Sonnet |
+| Filmy dodane po etapie 1 mogły zostać pominięte (teraz `cameInMeanwhile` na końcu i wyraźna rada po drodze) | Sonnet |
+| Jeden zepsuty workflow zabierał przypomnienia pozostałym; własny przebieg zasłaniał cudzy niedokończony | Sonnet, DeepSeek |
+| Plik poprawiony ręcznie (pusta linia, wielka litera w nagłówku) po cichu tracił warunki; nieznane warunki są teraz pokazywane | MiniMax |
+| Podłączanie napisów, które nic nie zmieniło, uruchamiało workflow; przebieg sprzed miesięcy był ciągle ogłaszany (teraz 7 dni) | Sonnet, MiniMax |
+| Wiersz tabeli dłuższy niż 20 000 znaków blokował dalsze czytanie | DeepSeek |
+| Niejasne opisy (`when`, `guide`), brak dwóch narzędzi na liście w README | MiniMax |
+
+Odrzucone: nazwy różniące się tylko wielkością liter lub akcentem to jedna czynność (celowo, zastąpienie pokazuje poprzednią treść); `## ` w pliku zawsze zaczyna etap (opisane w `guide/workflows.md`).
+
+Zostaje: „zapisz dopiero po zgodzie” w etapie workflow to polecenie dla agenta, a nie blokada w serwerze. Blokadą jest pytanie klienta przy `drime_page_write` i `drime_table_write`. Strony mają `undo`, tabele tylko poprzednie wartości w odpowiedzi.

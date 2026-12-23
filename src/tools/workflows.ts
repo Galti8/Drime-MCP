@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { checkEntryName, deleteEntry, fromTemplate, guideText, listTemplates, same, saveEntry } from '../config/library.ts';
+import { checkEntryName, deleteEntry, fromTemplate, guideText, listTemplates, saveEntry } from '../config/library.ts';
 import type { DrimeClient } from '../http/client.ts';
 import { DrimeError } from '../http/errors.ts';
 import { expandPlace, resolveFolder, splitPath } from '../recipes/path.ts';
@@ -26,7 +26,7 @@ async function checked({ client, mcp }: Call, when: When): Promise<When> {
   const id = (await findWorkspace(client, when.workspace, signal))!;
   const folder = when.folder && expandPlace(when.folder, 'drime');
   if (folder) await resolveFolder(client, folder, id, signal);
-  return { ...when, workspace: await workspaceName(client, id, signal), ...(folder ? { folder: `/${splitPath(folder).join('/')}` } : {}) };
+  return { ...when, workspace: (await workspaceName(client, id, signal)).trim(), ...(folder ? { folder: `/${splitPath(folder).join('/')}` } : {}) };
 }
 
 export function registerWorkflows(server: McpServer, client: DrimeClient): void {
@@ -49,7 +49,7 @@ export function registerWorkflows(server: McpServer, client: DrimeClient): void 
           workspace: z.string().min(1).optional().describe('Name of the workspace; without it every workspace'),
           folder: z.string().min(1).optional().describe('Path; folders below it count too'),
           files: z.array(z.enum(FILE_TYPES)).min(1).optional().describe('Only when such files are among them'),
-        }).nullable().optional().describe('For save: when it starts by itself. null or missing: only when the user asks for it'),
+        }).nullable().optional().describe('For save: when it starts by itself. null: only when the user asks for it. Missing: the conditions of the template, or none'),
         stages: z.array(z.object({ title: z.string().trim().min(1).max(120).regex(/^[^\r\n]*$/, 'One line'), steps: z.string().trim().min(1).max(5000) })).min(1).max(20).optional().describe('For save: in the order they are done'),
         template: z.string().optional().describe('For save: name of a template from guide'),
         fill: z.record(z.string(), z.string()).optional().describe('For save with a template: its blanks, like {"workspace": "Team"}'),
@@ -82,8 +82,8 @@ export function registerWorkflows(server: McpServer, client: DrimeClient): void 
         }
         if (action === 'done') {
           if (!stage || !note) throw new DrimeError('BAD_INPUT', 'done needs stage and note');
-          const run = tick(old!, stage, note);
-          return run ? { ...done, result: progress(old!, run), next: `Now stage ${run.stage + 1}. ${howToTick(old!, run)}` } : { ...done, result: { workflow: old!.name, finished: true }, next: 'That was the last stage. Tell the user briefly what came out.' };
+          const { run, since } = tick(old!, stage, note);
+          return run ? { ...done, result: progress(old!, run), next: `Now stage ${run.stage + 1}. ${howToTick(old!, run)}` } : { ...done, result: { workflow: old!.name, finished: true, ...(since.length ? { cameInMeanwhile: since } : {}) }, next: `That was the last stage. Tell the user briefly what came out.${since.length ? ' "cameInMeanwhile" was added after stage 1. If it is not work of this workflow itself and was not covered, start the workflow again for it.' : ''}` };
         }
         if (action === 'delete') {
           const answer = await approve(call, 'drime_workflow delete', `Delete the Drime workflow "${old!.name}"?`, [show(old!)], undefined, confirm);
@@ -105,7 +105,7 @@ export function registerWorkflows(server: McpServer, client: DrimeClient): void 
         if (answer) return answer;
         saveEntry('workflows', fromWorkflow(plan));
         const kept = findWorkflow(name);
-        const ok = kept !== undefined && same(show(kept), show(plan));
+        const ok = kept !== undefined && show(kept) === show(plan);
         record('workflow.save', { name: plan.name }, started, ok ? 'done' : 'failed', ok);
         return { ...done, status: ok ? 'done' : 'failed', verified: { passed: ok }, result: { saved: plan.name, starts: startsBy(plan), stages: plan.stages.length, ...(old ? { before: old } : {}) } };
       }),

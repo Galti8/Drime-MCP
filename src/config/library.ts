@@ -22,16 +22,18 @@ export const same = (a: string, b: string) => fold(a.normalize('NFC')).trim() ==
 
 export function parse(name: string, file: string): Entry {
   const plain = file.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-  const [, head, text] = plain.match(/^---\n((?:[a-z]+: .*\n)+)---\n([^]*)$/) ?? [];
-  // A file written by hand may lack the head.
-  const pairs = (head ?? '').split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()]);
-  return { name, head: Object.fromEntries(pairs), text: (text ?? plain).trim() };
+  const lines = plain.split('\n');
+  // The head ends at the first "---"; a file written by hand may lack it, or have empty lines and capitals in it.
+  const end = lines[0]?.trim() === '---' ? lines.findIndex((line, index) => index > 0 && line.trim() === '---') : -1;
+  if (end === -1) return { name, head: {}, text: plain.trim() };
+  const pairs = lines.slice(1, end).flatMap((line) => (line.includes(':') ? [[line.slice(0, line.indexOf(':')).trim().toLowerCase(), line.slice(line.indexOf(':') + 1).trim()]] : []));
+  return { name, head: Object.fromEntries(pairs), text: lines.slice(end + 1).join('\n').trim() };
 }
 
 /** Read on every call, so changes from other sessions and from an editor apply at once. */
 export function listEntries(kind: Kind): Entry[] {
   if (!existsSync(folder(kind))) return [];
-  const names = readdirSync(folder(kind)).filter((file) => file.endsWith('.md')).map((file) => file.slice(0, -3)).sort();
+  const names = readdirSync(folder(kind), { withFileTypes: true }).filter((file) => !file.isDirectory() && file.name.endsWith('.md')).map((file) => file.name.slice(0, -3)).sort();
   return names.map((name) => parse(name, readFileSync(fileOf(kind, name), 'utf8')));
 }
 

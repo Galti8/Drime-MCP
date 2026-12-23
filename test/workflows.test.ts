@@ -35,7 +35,7 @@ test('fitting work starts a workflow, its ticks lead through the stages, and not
   const first = await call('drime_move', { items: [84], destination: 80 });
   assert.equal(first.status, 'done');
   assert.deepEqual([first.workflows[0].do, first.workflows[0].list], [stages[0]!.steps, ['[now] 1. Sprawdź', '[ ] 2. Zaproponuj']]);
-  assert.match(first.workflows[0].about[0], /move in \/Umowy\/Kurs of workspace "Firma": "film 84.mp4"/);
+  assert.match(first.workflows[0].about[0], /move in "\/Umowy\/Kurs" of workspace "Firma": "film 84.mp4"/);
   assert.match(first.next, /has started by itself[^]*action "done", name "nowe filmy", stage 1/);
 
   // A folder with a film in it, sent through drime_run: joins the open run, with a short reminder.
@@ -63,7 +63,7 @@ test('uploads of files and folders start it; an abandoned run begins anew and ke
   assert.deepEqual([sent.status, names(sent)], ['done', ['nowe filmy 1']]);
   await call('drime_workflow', { action: 'done', name: 'nowe filmy', stage: 1, note: 'ok' });
   const file = path.join(home.env.DRIME_MCP_HOME!, 'state', 'workflows', 'nowe filmy.json');
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), updated: '2026-01-01T00:00:00.000Z' }));
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), updated: new Date(Date.now() - 86_400_000).toISOString() }));
   const local = path.join(home.env.DRIME_MCP_HOME!, '..', 'paczka');
   mkdirSync(local, { recursive: true });
   writeFileSync(path.join(local, 'b.txt'), 'b');
@@ -81,7 +81,7 @@ test('a new session is told once about a run that waits, also when its first cal
   writeFileSync(path.join(config, 'x.md'), '---\ndescription: d\n---\n## A\na\n\n## B\nb\n');
   const now = new Date().toISOString();
   writeFileSync(path.join(state, 'x.json'), JSON.stringify({ started: now, updated: now, stage: 1, notes: ['n'], about: ['folder Kurs'] }));
-  assert.match((await call('drime_page_read', { page: 'nie ma' })).next, /"x" at stage 2 of 2 \("B"\), about: folder Kurs/);
+  assert.match((await call('drime_page_read', { page: 'nie ma' })).next, /"x" at stage 2 of 2 \("B"; d\)/);
   assert.doesNotMatch((await call('drime_page_read', { page: 'nie ma' })).next ?? '', /at stage/);
 });
 
@@ -117,14 +117,22 @@ test('conditions that can never fit are refused, nothing is saved without a yes,
   // A broken file must not break the work itself, and one without a head only starts by hand.
   const folder = path.join(home.env.DRIME_MCP_HOME!, 'config', 'workflows');
   writeFileSync(path.join(folder, 'własny.md'), 'Zrób porządek');
-  mkdirSync(path.join(folder, 'zły.md'));
+  writeFileSync(path.join(folder, 'dobry.md'), '---\n\nDescription: d\nActions: Move\n\n---\n## A\na\n\n---\nb');
+  writeFileSync(path.join(folder, 'zły.md'), '---\nactions: move, wyślij\n---\nx');
+  mkdirSync(path.join(folder, 'folder.md'));
+  mkdirSync(path.join(home.env.DRIME_MCP_HOME!, 'state', 'workflows', 'zły.json'), { recursive: true });
+  const listed = (await call('drime_workflow', { action: 'list' })).result.workflows;
+  assert.match(listed.find(({ name }: any) => name === 'zły').starts, /do not exist: wyślij/);
   const moved = await call('drime_move', { items: [85], destination: 81 });
   assert.equal(moved.status, 'done');
   assert.match(moved.warnings[0], /could not be checked/);
+  assert.deepEqual(names(moved), ['dobry 1', 'z wzoru 1']);
+  assert.equal(moved.workflows[0].do, 'a\n\n---\nb');
 });
 
 test('every template is complete: it has conditions or blanks as its guide says, and no blank is left', async (t) => {
-  const { call } = await ready(t, false);
+  const { call, client } = await ready(t, false);
+  const tools = (await client.listTools()).tools.map(({ name }) => name);
   for (const [tool, kind] of [['drime_skill', 'skills'], ['drime_workflow', 'workflows']] as const) {
     const { templates } = (await call(tool, { action: 'guide' })).result;
     assert.equal(templates.length, readdirSync(new URL(`../guide/templates/${kind}/`, import.meta.url)).length);
@@ -133,7 +141,26 @@ test('every template is complete: it has conditions or blanks as its guide says,
       const values = Object.fromEntries(fill.map((key: string) => [key, key === 'workspace' ? 'Firma' : key === 'folder' ? '/Umowy' : `wartość ${key}`]));
       const preview = await call(tool, { action: 'save', name, template: name, fill: values });
       assert.equal(preview.status, 'preview', `${name}: ${JSON.stringify(preview.error)}`);
-      assert.doesNotMatch(preview.result.wouldAffect[0], /\{\{/);
+      const [text] = preview.result.wouldAffect;
+      assert.doesNotMatch(text, /\{\{/);
+      for (const [used] of text.matchAll(/drime_[a-z_]+/g)) assert.ok(tools.includes(used), used);
     }
   }
+});
+
+test('a folder copied from another workspace is looked through, and what comes in after stage 1 is not forgotten', async (t) => {
+  const { call } = await ready(t);
+  await call('drime_workflow', films);
+  assert.match((await call('drime_copy', { items: [82], destination: 80 })).workflows?.[0].about[0], /copy in "\/Umowy\/Kurs"[^]*w środku\.mp4/);
+  await call('drime_workflow', { action: 'done', name: 'nowe filmy', stage: 1, note: 'ok' });
+  assert.match((await call('drime_copy', { items: [84], destination: 80 })).next, /do again for it/);
+  const end = await call('drime_workflow', { action: 'done', name: 'nowe filmy', stage: 2, note: 'ok' });
+  assert.match(end.result.cameInMeanwhile[0], /film 84/);
+  assert.match(end.next, /start the workflow again/);
+});
+
+test('a text too long to be shown cannot be saved, also not with confirm', async (t) => {
+  const { call } = await ready(t, false);
+  const long = { ...films, stages: Array.from({ length: 6 }, (_, index) => ({ title: `${index}`, steps: 'x'.repeat(4000) })) };
+  for (const confirm of [false, true, true]) assert.equal((await call('drime_workflow', { ...long, confirm })).error.code, 'BAD_INPUT');
 });

@@ -22,7 +22,7 @@ More work that fits while a run is open is added to that run; it does not start 
 
 Without `when` a workflow starts only by hand. All given conditions have to fit.
 
-Not noticed: what people do in the Drime app or website, what other programs do, and single operations through `drime_run` other than moving and copying files.
+Not noticed: what people do in the Drime app or website, what other programs do, and single operations through `drime_run` other than moving files and copying them into a named folder.
 
 ## How to make one
 
@@ -55,4 +55,4 @@ Not noticed: what people do in the Drime app or website, what other programs do,
 
 ## Where it is kept
 
-One Markdown file per workflow in `workflows` in the settings folder (`drime_status` shows it): the conditions on top, each stage under a `## ` heading. The user may edit, copy or share it by hand.
+One Markdown file per workflow in `workflows` in the settings folder (`drime_status` shows it): the conditions on top, each stage under a `## ` heading (so no other line may begin with `## `). Only the lines from the table above and `description` are kept on top when it is saved again. The user may edit, copy or share it by hand.

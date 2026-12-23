@@ -16,6 +16,11 @@ test('a skill is saved only after a yes, then every session sees it, and it can 
   assert.deepEqual((await call('drime_status', {})).skills, [{ name: 'Podsumuj', description: 'Spis filmów z folderu' }]);
   assert.equal((await call('drime_skill', { action: 'get', name: 'podsumuj' })).result.steps, skill.steps);
 
+  assert.equal((await call('drime_skill', { ...skill, name: 'linia', steps: 'zasada: data\n---\npotem', confirm: false })).status, 'preview');
+  assert.equal((await call('drime_skill', { ...skill, name: 'linia', steps: 'zasada: data\n---\npotem', confirm: true })).verified.passed, true);
+  await call('drime_skill', { action: 'delete', name: 'linia' });
+  await call('drime_skill', { action: 'delete', name: 'linia', confirm: true });
+
   const change = { ...skill, name: 'PODSUMUJ', steps: 'inaczej' };
   const preview = await call('drime_skill', change);
   assert.match(preview.result.wouldAffect[0], /inaczej/);

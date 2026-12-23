@@ -85,7 +85,7 @@ Czego to nie załatwia:
 - `DRIME_API_TOKEN` działa, ale może go odczytać każdy program. Służy tylko do automatyzacji.
 
 W swoim kliencie nie zezwalaj na stałe na te narzędzia, żeby widzieć każde wywołanie: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
-`drime_run`, `drime_prefs`.
+`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Strony da się cofnąć (`undo`), tabel nie: gdy pracują na nich inni, zostaw pytanie także przy `drime_page_write` i `drime_table_write`.
 
 Aby Claude Code nie zaglądał do plików tego serwera, dopisz do `~/.claude/settings.json` (ścieżki dla Windows; na macOS `~/Library/Application Support/drime-mcp`, na Linuksie `~/.config/drime-mcp` i `~/.local/state/drime-mcp`):
 

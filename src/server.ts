@@ -39,7 +39,7 @@ function saved(): string {
     console.error(`drime-mcp: the skills and workflows could not be read: ${(error as Error).message}`);
   }
   return ` Drime Skills are the user's own ways of doing jobs that come back: when a request names or fits one, drime_skill get first and follow it. Saved: ${skills.join('; ') || 'none'}. ` +
-    `Drime workflows are stages that start by themselves after certain work: when an answer has "workflows", do the open stage and tick it off with drime_workflow. Saved: ${workflows.join(', ') || 'none'}. To save a new one of either kind when the user explains how something should always be done: action "guide".`;
+    `Drime workflows are stages that start by themselves after certain work: when an answer has "workflows", do the open stage and tick it off with drime_workflow. Saved: ${workflows.join(', ') || 'none'}. When the user explains how something should always be done: read action "guide" of the fitting tool, then save it.`;
 }
 
 const statusSchema = z.object({

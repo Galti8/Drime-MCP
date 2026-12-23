@@ -85,7 +85,7 @@ What does not:
 - `DRIME_API_TOKEN` works, but every program can read it. It is meant for automation only.
 
 In your client, do not allow these tools permanently, so that you see each call: `drime_upload`, `drime_download`, `drime_delete`, `drime_trash`, `drime_link`,
-`drime_run`, `drime_prefs`.
+`drime_run`, `drime_prefs`, `drime_skill`, `drime_workflow`. Pages have `undo`, tables do not: keep `drime_page_write` and `drime_table_write` on asking too when others work on them.
 
 To keep Claude Code away from this server's own files, add to `~/.claude/settings.json` (Windows paths; on macOS `~/Library/Application Support/drime-mcp`, on Linux both `~/.config/drime-mcp` and `~/.local/state/drime-mcp`):
 
