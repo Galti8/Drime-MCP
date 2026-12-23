@@ -112,6 +112,22 @@ function match(films: Placed[], subtitles: Placed[]) {
   return { files, withoutFilm };
 }
 
+function rowOf(placed: Placed, film: Film, text: string | undefined) {
+  const { entry, duration, tracks } = film;
+  const video = entry.video_metadata;
+  // Drime measures a film some time after the upload. Until then its name is all there is.
+  const measured = Boolean(video?.width && video.height);
+  const vertical = measured ? video!.height > video!.width : namedVertical(placed);
+  const notMeasured = [...(duration ? [] : ['duration']), ...(measured ? [] : ['vertical'])];
+  const speech = text && (film.files.find(({ language }) => language === text)?.cues ?? parseCues(String(tracks.find(({ language }) => language === text)?.content ?? '')).cues);
+  return {
+    film: name(placed), id: entry.id, made: day(entry.captured_at), uploaded: day(entry.created_at), duration: duration ? clock(duration) : undefined, ...(vertical ? { vertical: true } : {}), ...(notMeasured.length ? { notMeasured } : {}),
+    linkedSubtitles: linked(tracks).map(({ track_id, language, label, is_default, status }) => ({ trackId: track_id, language, ...(label ? { label } : {}), ...(is_default ? { default: true } : {}), ...(status === 'ready' ? {} : { status }) })),
+    files: film.files.map((file) => ({ file: name(file), id: file.entry.id, language: file.language, state: stateOf(file, tracks), ...(file.problems.length ? { problems: file.problems } : {}) })),
+    ...(text ? { text: speech ? spoken(speech) : '' } : {}),
+  };
+}
+
 export interface FilmsInput {
   folder: Ref;
   workspace?: number;
@@ -126,26 +142,20 @@ export async function showFilms({ client, mcp }: Call, { folder, workspace, text
   const { files, withoutFilm } = match(films, subtitles);
   const part = films.slice(offset, offset + PER_CALL);
   const studied = new Map<Placed, Film>();
-  await each(part, async (film) => void studied.set(film, await study(client, film, files.get(film) ?? [], signal)));
-
-  const rows = part.map((placed) => {
-    const film = studied.get(placed)!;
-    const { entry, duration, tracks } = film;
-    const video = entry.video_metadata;
-    // Drime measures a film some time after the upload. Until then its name is all there is.
-    const measured = Boolean(video?.width && video.height);
-    const vertical = measured ? video!.height > video!.width : namedVertical(placed);
-    const notMeasured = [...(duration ? [] : ['duration']), ...(measured ? [] : ['vertical'])];
-    const speech = text && (film.files.find(({ language }) => language === text)?.cues ?? parseCues(String(tracks.find(({ language }) => language === text)?.content ?? '')).cues);
-    return {
-      film: name(placed), id: entry.id, made: day(entry.captured_at), uploaded: day(entry.created_at), duration: duration ? clock(duration) : undefined, ...(vertical ? { vertical: true } : {}), ...(notMeasured.length ? { notMeasured } : {}),
-      linkedSubtitles: linked(tracks).map(({ track_id, language, label, is_default, status }) => ({ trackId: track_id, language, ...(label ? { label } : {}), ...(is_default ? { default: true } : {}), ...(status === 'ready' ? {} : { status }) })),
-      files: film.files.map((file) => ({ file: name(file), id: file.entry.id, language: file.language, state: stateOf(file, tracks), ...(file.problems.length ? { problems: file.problems } : {}) })),
-      ...(text ? { text: speech ? spoken(speech) : '' } : {}),
-    };
-  });
-  // One film with a long text must not block the rest.
-  const shown = fitItems(rows, MAX_CHARS * 2).items.length || Math.min(1, rows.length);
+  const rows: ReturnType<typeof rowOf>[] = [];
+  let shown = 0;
+  // Study a few at a time and stop once the rows no longer fit, so a long text does not download every file.
+  for (let start = 0; start < part.length; start += PARALLEL) {
+    const batch = part.slice(start, start + PARALLEL);
+    await each(batch, async (film) => void studied.set(film, await study(client, film, files.get(film) ?? [], signal)));
+    for (const placed of batch) rows.push(rowOf(placed, studied.get(placed)!, text));
+    const fits = fitItems(rows, MAX_CHARS * 2);
+    if (fits.truncated) {
+      shown = Math.max(fits.items.length, 1);
+      break;
+    }
+    shown = rows.length;
+  }
   const end = offset + shown;
   const unmeasured = rows.slice(0, shown).filter(({ notMeasured }) => notMeasured).length;
   const warnings = [
@@ -204,6 +214,7 @@ export async function linkSubtitles(call: Call, { folder, pairs, languages, defa
   const already: string[] = [];
   const left: string[] = [];
   const failed: string[] = [];
+  const notConfirmed: string[] = [];
   const unchecked: string[] = [];
   const started = Date.now();
   const linkOne = ({ film: placed, files, language: asked }: (typeof jobs)[number]) => inTurn(`subtitles ${placed.entry.id}`, async () => {
@@ -238,10 +249,15 @@ export async function linkSubtitles(call: Call, { folder, pairs, languages, defa
       }
     }
     if (wanted.length === 0) return;
-    const now = await tracksOf(client, placed.entry.id, signal).catch((error) => {
-      if (error instanceof DrimeError) return [];
-      throw error;
-    });
+    let now: Track[];
+    try {
+      now = await tracksOf(client, placed.entry.id, signal);
+    } catch (error) {
+      if (!(error instanceof DrimeError)) throw error;
+      // Nobody knows whether the POSTs worked; say so instead of pretending they failed.
+      for (const file of wanted) notConfirmed.push(`${name(file)} → ${placed.entry.name}${unclear.length ? `: ${unclear.join('; ')}` : ''}`);
+      return;
+    }
     for (const file of wanted) {
       const says = `${name(file)} → ${placed.entry.name}`;
       if (stateOf(file, now) === 'linked') {
@@ -250,7 +266,7 @@ export async function linkSubtitles(call: Call, { folder, pairs, languages, defa
       } else failed.push(`${says}${unclear.length ? `: ${unclear.join('; ')}` : ''}`);
     }
   });
-  const journal = (status: string, passed?: boolean) => record('subtitles', { names: added, films: jobs.length }, started, status, passed);
+  const journal = (status: string, passed?: boolean | null) => record('subtitles', { names: added, films: jobs.length }, started, status, passed);
   try {
     await each(jobs, linkOne);
   } catch (error) {
@@ -263,13 +279,14 @@ export async function linkSubtitles(call: Call, { folder, pairs, languages, defa
     ...(unchecked.length ? [`Drime has not measured the films of ${unchecked.length} new subtitles ("lengthNotChecked"), so nothing checked whether these are longer than the film. drime_films shows it once Drime has the length.`] : []),
     ...(added.length && !defaultLanguage ? ['No language was made the default one.'] : []),
   ];
-  const status = failed.length === 0 ? (added.length > 0 || left.length === 0 ? 'done' : 'skipped') : added.length > 0 ? 'partial' : 'failed';
-  journal(status, failed.length === 0);
+  const status = notConfirmed.length ? (added.length ? 'partial' : failed.length ? 'failed' : 'uncertain') : failed.length === 0 ? (added.length > 0 || left.length === 0 ? 'done' : 'skipped') : added.length > 0 ? 'partial' : 'failed';
+  const passed = notConfirmed.length ? null : failed.length === 0;
+  journal(status, passed);
   const answer: Envelope = {
-    status, action: 'drime_subtitles', verified: { passed: failed.length === 0, checks },
-    result: { linked: added, alreadyLinked: already, ...(left.length ? { leftOut: left } : {}), ...(withoutFilm.length ? { subtitlesWithoutFilm: withoutFilm } : {}), ...(unchecked.length ? { lengthNotChecked: unchecked } : {}), ...(failed.length ? { failed } : {}) },
+    status, action: 'drime_subtitles', verified: { passed, checks, ...(notConfirmed.length ? { note: `${notConfirmed.length} new subtitles could not be checked because reading the film back failed` } : {}) },
+    result: { linked: added, alreadyLinked: already, ...(left.length ? { leftOut: left } : {}), ...(withoutFilm.length ? { subtitlesWithoutFilm: withoutFilm } : {}), ...(unchecked.length ? { lengthNotChecked: unchecked } : {}), ...(failed.length ? { failed } : {}), ...(notConfirmed.length ? { notConfirmed } : {}) },
     warnings: warnings.length ? warnings : undefined,
-    next: left.length || withoutFilm.length ? 'Tell the user what was left out and why. After the user decides, link such a file with "pairs".' : failed.length ? 'Look at the film with drime_films before trying again.' : undefined,
+    next: left.length || withoutFilm.length ? 'Tell the user what was left out and why. After the user decides, link such a file with "pairs".' : failed.length || notConfirmed.length ? 'Look at the film with drime_films before trying again.' : undefined,
   };
   const { workspaceId, id } = top!;
   return remind(call, answer, { action: 'subtitles', workspaceId, folder: id, items: added.length ? jobs.map(({ film }) => film.entry) : [] });

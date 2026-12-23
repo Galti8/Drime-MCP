@@ -38,7 +38,7 @@ export async function fakeDrime(t: TestContext) {
   const links = new Map<number, Record<string, unknown>>();
   const workspaces = [{ id: 7, name: 'Firma', members_count: 2 }, { id: 8, name: 'Archiwum', members_count: 1 }];
   /** Set to make the next write answer 520: 'before' or 'after' doing it. */
-  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean; badWorkspaces?: boolean } = {};
+  const trouble: { next?: 'before' | 'after'; part?: number; hangPart?: number; shortDownload?: boolean; staleReads?: number; slowCopy?: boolean; pageLost?: boolean; keepsAccess?: boolean; pageUnread?: boolean; unreadAfter?: string; trackLost?: boolean; rowsUntil?: number; fieldsUntil?: number; personAfterError?: () => void; hangRows?: number; commentsUnread?: boolean; badWorkspaces?: boolean; readBackFails?: boolean } = {};
   const stars = new Set<number>();
   const parts = new Map<number, string>();
   const tags = new Map<string, number>();
@@ -299,7 +299,8 @@ export async function fakeDrime(t: TestContext) {
         if (subtitles[1] && !one) return missing;
         if (verb === 'PATCH') return Object.assign(one, json), { json: { track: one } };
         if (verb === 'DELETE') return tracks.set(id, list.filter((track) => track !== one)), ok;
-        if (verb === 'GET') return { json: { tracks: list } };
+        // The read-back after a POST fails once there is something to read; the first read (study) is empty and works.
+        if (verb === 'GET') return trouble.readBackFails && list.length ? { status: 403, json: { message: 'subtitles not readable now' } } : { json: { tracks: list } };
         const text = json.content ?? entries.get(json.entry_id)!.content;
         if (!text.includes('-->')) return { status: 422, json: { message: 'That file could not be read as subtitles.' } };
         // The same language twice makes a second track, as on the real one.
